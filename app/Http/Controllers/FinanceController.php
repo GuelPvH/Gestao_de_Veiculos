@@ -33,13 +33,19 @@ class FinanceController extends Controller
         if ($de !== '' && $ate !== '' && $de > $ate) {
             throw ValidationException::withMessages(['de' => 'O mês inicial não pode ser posterior ao final.']);
         }
-        $todos = $queries->vehicleSummary();
+        $resumo = [];
         $opcoesVeiculos = [];
-        foreach ($todos as $linha) {
+        $placaNormalizada = FinanceQueryService::normalizePlate($placa);
+        foreach ($queries->vehicleSummary() as $linha) {
             $opcoesVeiculos[$linha['placa']] = $linha['placa'];
+            if ($placa === '' || FinanceQueryService::normalizePlate($linha['placa']) === $placaNormalizada) {
+                $resumo[] = $linha;
+            }
         }
-        $resumo = $placa !== '' ? $queries->vehicleSummary($placa) : $todos;
-        $mensal = $placa !== '' ? $queries->monthlyCosts($placa, $de !== '' ? $de : null, $ate !== '' ? $ate : null) : null;
+        if ($placa !== '' && $resumo === []) {
+            throw ValidationException::withMessages(['veiculo' => 'Veículo não encontrado.']);
+        }
+        $mensal = $placa === '' ? null : $queries->monthlyCostsForVehicle($resumo[0]['veiculo_id'], $de ?: null, $ate ?: null);
         $totais = [
             'registradas' => Money::sum(array_column($resumo, 'despesas_registradas')),
             'pagas' => Money::sum(array_column($resumo, 'despesas_pagas')),

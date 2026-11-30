@@ -44,6 +44,36 @@ a {
 .skip-link:focus {
     top: 1rem;
 }
+.fleet-nav-progress {
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 1100;
+    height: 3px;
+    overflow: hidden;
+    pointer-events: none;
+}
+.fleet-nav-progress::before {
+    display: block;
+    width: 35%;
+    height: 100%;
+    background: var(--cor-primaria);
+    content: '';
+    animation: fleet-nav-progress 1s ease-in-out infinite;
+}
+@keyframes fleet-nav-progress {
+    from {
+        transform: translateX(-100%);
+    }
+    to {
+        transform: translateX(290%);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .fleet-nav-progress::before {
+        width: 100%;
+        animation: none;
+    }
+}
 h1 {
     font-size: 1.75rem;
     font-weight: 600;

@@ -23,6 +23,19 @@ Por padrão, o serviço web publica a porta 8080 na interface local. Para permit
 
 Em **Settings → Environment Variables**, defina `PORT=8080`, `APP_URL=https://<seu-dominio>`, `FLEET_TRUSTED_PROXIES=*` e `SESSION_SECURE_COOKIE=true` nos ambientes em que o contêiner será implantado (Production e/ou Preview) e faça um novo deploy. A Vercel encaminha para a porta `80` se `PORT` não estiver definida no projeto; usar `8080` mantém o Apache em uma porta não privilegiada. O Apache e a checagem de saúde (`/up`) usam a mesma variável, e os cabeçalhos `X-Forwarded-*` da Vercel garantem geração de assets e links em `https://`.
 
+Para o MariaDB em São Paulo, `vercel.json` fixa a região da aplicação em `gru1`. Configure também:
+
+| Variável                               | Valor    | Efeito                                                        |
+| -------------------------------------- | -------- | ------------------------------------------------------------- |
+| `SESSION_DRIVER`                       | `cookie` | Guarda a sessão do Laravel em cookies cifrados.               |
+| `DB_PERSISTENT`                        | `true`   | Reutiliza conexões PDO por processo Apache.                   |
+| `DB_EMULATE_PREPARES`                  | `true`   | Reduz viagens ao banco em consultas parametrizadas.           |
+| `FLEET_SESSION_ACTIVITY_WRITE_SECONDS` | `180`    | Agrupa atualizações da última atividade da sessão de negócio. |
+
+Ao trocar o driver de sessão, os usuários precisam entrar novamente. A sessão de negócio continua sendo validada na tabela `sessoes`. Ao dimensionar as conexões do banco, considere até 15 processos Apache por contêiner e a possibilidade de várias instâncias simultâneas.
+
+A Vercel pula a verificação de esquema no boot. Antes de implantar, execute `php artisan fleet:check-schema` em um ambiente com acesso ao banco de destino. Com o esquema 1.0.8 validado, aplique [`database/sql/performance-indexes.sql`](../database/sql/performance-indexes.sql) no MariaDB 11.8 (por exemplo, na aba **SQL** do phpMyAdmin, com o banco da aplicação selecionado). O script pode ser reaplicado e atualiza as estatísticas das tabelas.
+
 ## Verificação após implantação
 
 ```sh

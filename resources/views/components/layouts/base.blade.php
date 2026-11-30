@@ -57,7 +57,7 @@
                             "where": {
                                 "selector_matches": ".fleet-sidebar nav a[href]"
                             },
-                            "eagerness": "moderate"
+                            "eagerness": "conservative"
                         }
                     ]
                 }

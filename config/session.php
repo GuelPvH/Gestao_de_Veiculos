@@ -2,6 +2,8 @@
 
 use Illuminate\Support\Str;
 
+$isVercel = (string) env('VERCEL') === '1' || (string) env('VERCEL_ENV') !== '';
+
 return [
 
     /*
@@ -18,7 +20,7 @@ return [
     |
     */
 
-    'driver' => env('SESSION_DRIVER', 'database'),
+    'driver' => env('SESSION_DRIVER', $isVercel ? 'cookie' : 'database'),
 
     /*
     |--------------------------------------------------------------------------
