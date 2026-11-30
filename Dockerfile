@@ -4,8 +4,10 @@ FROM php:8.5-apache-bookworm AS php-base
 
 ENV PORT=8080
 
+# hadolint ignore=DL3005
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends \
+    && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         curl libicu-dev libzip-dev libgmp-dev \
     && docker-php-ext-install -j2 \
         intl pdo_mysql zip pcntl gmp \

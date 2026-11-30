@@ -316,6 +316,95 @@ jobs:
       - name: Build Bootstrap and Vite assets
         run: npm run build
 
+      - name: Upload Vite build artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frontend-build
+          path: public/build
+          retention-days: 1
+          if-no-files-found: error
+
+  browser-session:
+    name: Browser session UI harness
+    needs: [workflow-check, frontend]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.4'
+          extensions: mbstring, dom, intl, gmp, sodium, fileinfo, pdo_sqlite, sqlite3
+          coverage: none
+          tools: composer:2.10.3
+
+      - name: Resolve Composer cache directory
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Composer packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: composer-${{ runner.os }}-php8.4-${{ hashFiles('composer.lock') }}
+          restore-keys: |
+            composer-${{ runner.os }}-php8.4-
+
+      - name: Install PHP dependencies without project scripts
+        run: |
+          composer install --no-scripts --no-plugins --prefer-dist --no-progress --no-interaction
+          php artisan package:discover
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26'
+          cache: npm
+
+      - name: Install locked frontend dependencies
+        run: |
+          npm install --global --ignore-scripts --no-audit --no-fund npm@12.2.2
+          npm ci --ignore-scripts
+
+      - name: Download Vite build artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: frontend-build
+          path: public/build
+
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Install Playwright Chromium and OS dependencies
+        env:
+          CACHE_HIT: ${{ steps.playwright-cache.outputs.cache-hit }}
+        run: |
+          npx playwright install-deps chromium
+          if [[ "$CACHE_HIT" != "true" ]]; then
+            npx playwright install chromium
+          fi
+
+      - name: Run browser session harness
+        run: |
+          mkdir -p "$RUNNER_TEMP/session-browser-report"
+          FLEET_SESSION_BROWSER_REPORT_DIR="$RUNNER_TEMP/session-browser-report" \
+            node scripts/qa/session-browser.mjs
+
+      - name: Upload browser session failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: session-browser-report
+          path: ${{ runner.temp }}/session-browser-report
+          retention-days: 7
+          if-no-files-found: ignore
+
   mysql-contract:
     name: MySQL disposable contract
     needs: [workflow-check]
@@ -442,6 +531,7 @@ jobs:
           format: sarif
           output: trivy-results.sarif
           severity: HIGH,CRITICAL
+          limit-severities-for-sarif: true
           ignore-unfixed: true
           exit-code: '0'
           hide-progress: true
@@ -465,6 +555,7 @@ jobs:
       - php-quality
       - php
       - frontend
+      - browser-session
       - mysql-contract
       - container
     runs-on: ubuntu-24.04
@@ -478,6 +569,7 @@ jobs:
           PHP_QUALITY_RESULT: ${{ needs.php-quality.result }}
           PHP_RESULT: ${{ needs.php.result }}
           FRONTEND_RESULT: ${{ needs.frontend.result }}
+          BROWSER_SESSION_RESULT: ${{ needs.browser-session.result }}
           MYSQL_RESULT: ${{ needs.mysql-contract.result }}
           CONTAINER_RESULT: ${{ needs.container.result }}
         run: |
@@ -492,6 +584,7 @@ jobs:
             echo "| php-quality | \`$PHP_QUALITY_RESULT\` |"
             echo "| php | \`$PHP_RESULT\` |"
             echo "| frontend | \`$FRONTEND_RESULT\` |"
+            echo "| browser-session | \`$BROWSER_SESSION_RESULT\` |"
             echo "| mysql-contract | \`$MYSQL_RESULT\` |"
             echo "| container | \`$CONTAINER_RESULT\` |"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -502,5 +595,6 @@ jobs:
              "$PHP_QUALITY_RESULT" == success &&
              "$PHP_RESULT" == success &&
              "$FRONTEND_RESULT" == success &&
+             "$BROWSER_SESSION_RESULT" == success &&
              "$MYSQL_RESULT" == success &&
              "$CONTAINER_RESULT" == success ]]

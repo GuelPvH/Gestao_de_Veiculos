@@ -133,7 +133,8 @@ try {
     assert.equal(deadline, 30 * 60000);
     assert.equal(await first.locator('[name=senha]').inputValue(), '');
     checks.push({ test: 'incorrect password keeps deadline and clears input', passed: true });
-    await first.clock.runFor(1);
+    // Advance past the 25s shared-status cache window while remaining inside the 60s warning modal.
+    await first.clock.runFor(26000);
     deferStatus = true;
     const oldStatusStarted = new Promise((resolve) => {
         statusStarted = resolve;
@@ -187,6 +188,8 @@ try {
     await first.clock.fastForward(1000);
     assert.doesNotMatch(first.url(), /entrar/);
     checks.push({ test: 'altered wall clock does not trigger expiration', passed: true });
+    // Advance past the 29:30 periodic sync and its 25s shared cache before simulating suspension expiry.
+    await first.clock.runFor(28000);
     elapsed = 60 * 60000;
     await second.evaluate(() => dispatchEvent(new Event('focus')));
     await second.waitForURL('**/entrar');
