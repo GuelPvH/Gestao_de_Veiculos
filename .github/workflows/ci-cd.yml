@@ -2,9 +2,9 @@ name: Laravel CI
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main, develop, dev]
   pull_request:
-    branches: [main, develop]
+    branches: [main, develop, dev]
   merge_group:
     types: [checks_requested]
   workflow_dispatch:
@@ -16,7 +16,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
@@ -24,13 +24,14 @@ defaults:
 
 jobs:
   workflow-check:
-    name: Workflow validation
+    name: Workflow & infra validation
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
       - name: Verify and run actionlint
         run: |
           curl --fail --silent --show-error --location \
@@ -40,35 +41,149 @@ jobs:
           tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
           "$RUNNER_TEMP/actionlint" -color
 
+      - name: Audit workflows with zizmor
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          online-audits: false
+          advanced-security: false
+          annotations: true
+          min-severity: medium
+          version: '1.33.1'
+
+      - name: Lint shell scripts with ShellCheck
+        run: |
+          shellcheck --severity=warning \
+            docker/app/entrypoint.sh \
+            scripts/dev-local.sh \
+            scripts/dev-remote.sh \
+            scripts/database/*.sh
+
+      - name: Verify and run Hadolint on Dockerfiles
+        run: |
+          curl --fail --silent --show-error --location \
+            --output "$RUNNER_TEMP/hadolint" \
+            https://github.com/hadolint/hadolint/releases/download/v2.15.1/hadolint-linux-x86_64
+          echo "c7187db94eeeeca956519a6af171adc31453941a1e777961f6e680f697c8c507  $RUNNER_TEMP/hadolint" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/hadolint"
+          "$RUNNER_TEMP/hadolint" Dockerfile docker/database/Dockerfile
+
+      - name: Validate Docker Compose configurations
+        run: |
+          compose_dir="$RUNNER_TEMP/compose-check"
+          mkdir -p "$compose_dir"
+          cp docker-compose.yml docker-compose.override.yml compose.local.yml "$compose_dir/"
+          : > "$compose_dir/.env"
+          (
+            cd "$compose_dir"
+            DB_HOST=db.example.test DB_DATABASE=frota_test DB_USERNAME=frota DB_PASSWORD=dummy \
+              FLEET_PRIVATE_DIR=/tmp LOCAL_DB_PASSWORD=dummy LOCAL_DB_ROOT_PASSWORD=dummy \
+              docker compose -f docker-compose.yml config --quiet
+            DB_HOST=db.example.test DB_DATABASE=frota_test DB_USERNAME=frota DB_PASSWORD=dummy \
+              FLEET_PRIVATE_DIR=/tmp LOCAL_DB_PASSWORD=dummy LOCAL_DB_ROOT_PASSWORD=dummy \
+              docker compose -f docker-compose.yml -f docker-compose.override.yml -f compose.local.yml config --quiet
+          )
+
+  security-secrets:
+    name: Secret scanning
+    needs: [workflow-check]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Verify and run Gitleaks
+        run: |
+          curl --fail --silent --show-error --location \
+            --output "$RUNNER_TEMP/gitleaks.tar.gz" \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --redact --verbose .
+
   audit:
     name: Dependency audit
+    needs: [workflow-check]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.4'
           coverage: none
           tools: composer:2.10.3
+
       - name: Validate and audit Composer lock
         run: |
           composer --no-plugins --no-scripts validate --strict
           composer --no-plugins --no-scripts audit --locked --abandoned=fail
+
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '26'
           cache: npm
+
       - name: Audit npm lock
         run: |
           npm install --global --ignore-scripts --no-audit --no-fund npm@12.2.2
           npm audit --package-lock-only --audit-level=high
 
+      - name: Review dependency changes in PR
+        if: github.event_name == 'pull_request'
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+
+  php-quality:
+    name: PHP quality
+    needs: [workflow-check]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.4'
+          extensions: mbstring, dom, intl, gmp, sodium, fileinfo, pdo_sqlite, sqlite3
+          coverage: none
+          tools: composer:2.10.3
+
+      - name: Resolve Composer cache directory
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Composer packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: composer-${{ runner.os }}-php8.4-${{ hashFiles('composer.lock') }}
+          restore-keys: |
+            composer-${{ runner.os }}-php8.4-
+
+      - name: Install PHP dependencies without project scripts
+        run: composer install --no-scripts --no-plugins --prefer-dist --no-progress --no-interaction
+
+      - name: Register packages
+        run: php artisan package:discover
+
+      - name: Check PHP formatting
+        run: vendor/bin/pint --test
+
+      - name: Analyse PHP
+        run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G
+
   php:
     name: PHP ${{ matrix.php }}
-    needs: [workflow-check, audit]
+    needs: [workflow-check]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -89,85 +204,272 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: ${{ matrix.php }}
           extensions: mbstring, dom, intl, gmp, sodium, fileinfo, pdo_sqlite, sqlite3
-          coverage: none
+          coverage: ${{ matrix.php == '8.4' && 'pcov' || 'none' }}
           tools: composer:2.10.3
+
+      - name: Resolve Composer cache directory
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Composer packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: composer-${{ runner.os }}-php${{ matrix.php }}-${{ hashFiles('composer.lock') }}
+          restore-keys: |
+            composer-${{ runner.os }}-php${{ matrix.php }}-
+
       - name: Install PHP dependencies without project scripts
         run: composer install --no-scripts --no-plugins --prefer-dist --no-progress --no-interaction
+
       - name: Register packages and generate an ephemeral test key
         run: |
           php artisan package:discover
           echo "APP_KEY=base64:$(php -r 'echo base64_encode(random_bytes(32));')" >> "$GITHUB_ENV"
-      - name: Check PHP formatting
-        run: vendor/bin/pint --test
-      - name: Analyse PHP
-        run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G
+
       - name: Run tests without a persistent database
-        run: php artisan test --no-ansi
+        env:
+          MATRIX_PHP: ${{ matrix.php }}
+        run: |
+          args=(--colors=never --log-junit "$RUNNER_TEMP/junit.xml")
+          if [[ "$MATRIX_PHP" == "8.4" ]]; then
+            args+=(--coverage-clover "$RUNNER_TEMP/clover.xml")
+          fi
+          php -d memory_limit=1G vendor/bin/phpunit "${args[@]}"
+
+      - name: Summarize PHPUnit results
+        if: always()
+        env:
+          MATRIX_PHP: ${{ matrix.php }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import os, xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          php_ver = os.environ["MATRIX_PHP"]
+          junit = Path(os.environ["RUNNER_TEMP"]) / "junit.xml"
+          clover = Path(os.environ["RUNNER_TEMP"]) / "clover.xml"
+
+          lines = [f"### PHP {php_ver} — PHPUnit"]
+          if junit.exists():
+              root = ET.parse(junit).getroot()
+              suite = root.find("testsuite") if root.tag == "testsuites" else root
+              if suite is not None:
+                  tests = int(suite.attrib.get("tests", 0))
+                  assertions = int(suite.attrib.get("assertions", 0))
+                  failures = int(suite.attrib.get("failures", 0))
+                  errors = int(suite.attrib.get("errors", 0))
+                  skipped = int(suite.attrib.get("skipped", 0))
+                  time_s = float(suite.attrib.get("time", 0.0))
+                  lines.append(
+                      f"- **Tests:** {tests} | **Assertions:** {assertions} | "
+                      f"**Failures:** {failures} | **Errors:** {errors} | "
+                      f"**Skipped:** {skipped} | **Duration:** {time_s:.2f}s"
+                  )
+          else:
+              lines.append("- JUnit report not generated.")
+
+          if clover.exists():
+              metrics = ET.parse(clover).getroot().find("./project/metrics")
+              if metrics is not None:
+                  stmts = int(metrics.attrib.get("statements", 0))
+                  covered = int(metrics.attrib.get("coveredstatements", 0))
+                  pct = (covered / stmts * 100.0) if stmts else 0.0
+                  lines.append(f"- **Statement coverage (SQLite suite):** {covered}/{stmts} ({pct:.2f}%)")
+
+          print("\n".join(lines) + "\n")
+          PY
+
+      - name: Upload PHPUnit reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: phpunit-php-${{ matrix.php }}
+          path: |
+            ${{ runner.temp }}/junit.xml
+            ${{ runner.temp }}/clover.xml
+          retention-days: 7
+          if-no-files-found: ignore
 
   frontend:
     name: Frontend build
-    needs: [workflow-check, audit]
+    needs: [workflow-check]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '26'
           cache: npm
+
       - name: Install locked frontend dependencies
         run: |
           npm install --global --ignore-scripts --no-audit --no-fund npm@12.2.2
           npm ci --ignore-scripts
+
       - name: Check frontend and Blade formatting
         run: npm run format:check
+
       - name: Build Bootstrap and Vite assets
         run: npm run build
 
+      - name: Upload Vite build artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frontend-build
+          path: public/build
+          retention-days: 1
+          if-no-files-found: error
+
+  browser-session:
+    name: Browser session UI harness
+    needs: [workflow-check, frontend]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.4'
+          extensions: mbstring, dom, intl, gmp, sodium, fileinfo, pdo_sqlite, sqlite3
+          coverage: none
+          tools: composer:2.10.3
+
+      - name: Resolve Composer cache directory
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Composer packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: composer-${{ runner.os }}-php8.4-${{ hashFiles('composer.lock') }}
+          restore-keys: |
+            composer-${{ runner.os }}-php8.4-
+
+      - name: Install PHP dependencies without project scripts
+        run: |
+          composer install --no-scripts --no-plugins --prefer-dist --no-progress --no-interaction
+          php artisan package:discover
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26'
+          cache: npm
+
+      - name: Install locked frontend dependencies
+        run: |
+          npm install --global --ignore-scripts --no-audit --no-fund npm@12.2.2
+          npm ci --ignore-scripts
+
+      - name: Download Vite build artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: frontend-build
+          path: public/build
+
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Install Playwright Chromium and OS dependencies
+        env:
+          CACHE_HIT: ${{ steps.playwright-cache.outputs.cache-hit }}
+        run: |
+          npx playwright install-deps chromium
+          if [[ "$CACHE_HIT" != "true" ]]; then
+            npx playwright install chromium
+          fi
+
+      - name: Run browser session harness
+        run: |
+          mkdir -p "$RUNNER_TEMP/session-browser-report"
+          FLEET_SESSION_BROWSER_REPORT_DIR="$RUNNER_TEMP/session-browser-report" \
+            node scripts/qa/session-browser.mjs
+
+      - name: Upload browser session failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: session-browser-report
+          path: ${{ runner.temp }}/session-browser-report
+          retention-days: 7
+          if-no-files-found: ignore
+
   mysql-contract:
     name: MySQL disposable contract
-    needs: [workflow-check, audit]
+    needs: [workflow-check]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.4'
           extensions: mbstring, dom, intl, gmp, sodium, redis, pcntl, fileinfo, pdo_mysql
           coverage: none
           tools: composer:2.10.3
+
+      - name: Resolve Composer cache directory
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Composer packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: composer-${{ runner.os }}-php8.4-${{ hashFiles('composer.lock') }}
+          restore-keys: |
+            composer-${{ runner.os }}-php8.4-
+
       - name: Install locked dependencies and native database clients
         run: |
           composer install --no-scripts --no-plugins --prefer-dist --no-progress --no-interaction
           php artisan package:discover
           sudo apt-get update -qq
           sudo apt-get install -y default-mysql-client
+
       - name: Check destructive maintenance guards
         run: python3 -m unittest discover -s tests/database -v
+
       - name: Run only against containers created by this job
         run: python3 scripts/qa/mysql-contract.py
 
   container:
-    name: Container build
-    needs: [workflow-check, audit, php, frontend]
+    name: Container build & scan
+    needs: [workflow-check, php-quality, php, frontend]
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    permissions:
+      contents: read
+      security-events: write
     env:
       DOCKER_BUILD_RECORD_UPLOAD: 'false'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
       - name: Build application image without publishing
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -178,8 +480,24 @@ jobs:
           push: false
           pull: true
           provenance: false
+          cache-from: type=gha,scope=app-runtime
+          cache-to: type=gha,mode=max,scope=app-runtime
           tags: gestao-veiculos-ci:${{ github.sha }}
-      - name: Check runtime user and HTTP port
+
+      - name: Build database maintenance image without publishing
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/database/Dockerfile
+          platforms: linux/amd64
+          load: false
+          push: false
+          pull: true
+          provenance: false
+          cache-from: type=gha,scope=db-tools
+          cache-to: type=gha,mode=max,scope=db-tools
+
+      - name: Check runtime user, HTTP port, health endpoint, and Vite manifest
         env:
           REVISION: ${{ github.sha }}
         run: |
@@ -189,38 +507,99 @@ jobs:
           [[ "$user" == www-data ]]
           [[ "$ports" == *'"8080/tcp"'* ]]
 
-          # Bypass the schema check to test Apache without a database.
+          ephemeral_key="base64:$(openssl rand -base64 32)"
+
+          # Bypass the schema check to test Apache, PHP/Laravel /up, and Vite build without a database.
           check_port() {
             local port=$1
             shift
-            docker run --rm --network none --entrypoint sh "$@" "$image" -ec '
-              apache2-foreground &
-              curl --fail --silent --show-error --retry 10 --retry-connrefused \
-                --retry-delay 1 --max-time 2 --output /dev/null "http://127.0.0.1:$1/favicon.ico"
-            ' sh "$port"
+            docker run --rm --network none --entrypoint sh \
+              --env "APP_KEY=$ephemeral_key" \
+              "$@" "$image" -ec '
+                apache2-foreground &
+                curl --fail --silent --show-error --retry 10 --retry-connrefused \
+                  --retry-delay 1 --max-time 2 --output /dev/null "http://127.0.0.1:$1/favicon.ico"
+                curl --fail --silent --show-error --retry 5 --retry-connrefused \
+                  --retry-delay 1 --max-time 2 --output /dev/null "http://127.0.0.1:$1/up"
+                curl --fail --silent --show-error --retry 5 --retry-connrefused \
+                  --retry-delay 1 --max-time 2 --output /dev/null "http://127.0.0.1:$1/build/manifest.json"
+              ' sh "$port"
           }
           check_port 8080
           check_port 8091 --env PORT=8091
 
+      - name: Scan container image with Trivy
+        id: trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: gestao-veiculos-ci:${{ github.sha }}
+          format: sarif
+          output: trivy-results.sarif
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '0'
+          hide-progress: true
+
+      - name: Upload Trivy SARIF report to GitHub Security
+        if: >-
+          steps.trivy.conclusion == 'success' &&
+          (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: trivy-results.sarif
+          category: trivy-container
+
   required:
     name: Required checks
     if: ${{ always() }}
-    needs: [workflow-check, audit, php, frontend, container, mysql-contract]
+    needs:
+      - workflow-check
+      - security-secrets
+      - audit
+      - php-quality
+      - php
+      - frontend
+      - browser-session
+      - mysql-contract
+      - container
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Require every validation job
         env:
           WORKFLOW_RESULT: ${{ needs.workflow-check.result }}
+          SECRETS_RESULT: ${{ needs.security-secrets.result }}
           AUDIT_RESULT: ${{ needs.audit.result }}
+          PHP_QUALITY_RESULT: ${{ needs.php-quality.result }}
           PHP_RESULT: ${{ needs.php.result }}
           FRONTEND_RESULT: ${{ needs.frontend.result }}
-          CONTAINER_RESULT: ${{ needs.container.result }}
+          BROWSER_SESSION_RESULT: ${{ needs.browser-session.result }}
           MYSQL_RESULT: ${{ needs.mysql-contract.result }}
+          CONTAINER_RESULT: ${{ needs.container.result }}
         run: |
+          {
+            echo "### Laravel CI — Summary"
+            echo ""
+            echo "| Job | Result |"
+            echo "| --- | --- |"
+            echo "| workflow-check | \`$WORKFLOW_RESULT\` |"
+            echo "| security-secrets | \`$SECRETS_RESULT\` |"
+            echo "| audit | \`$AUDIT_RESULT\` |"
+            echo "| php-quality | \`$PHP_QUALITY_RESULT\` |"
+            echo "| php | \`$PHP_RESULT\` |"
+            echo "| frontend | \`$FRONTEND_RESULT\` |"
+            echo "| browser-session | \`$BROWSER_SESSION_RESULT\` |"
+            echo "| mysql-contract | \`$MYSQL_RESULT\` |"
+            echo "| container | \`$CONTAINER_RESULT\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
           [[ "$WORKFLOW_RESULT" == success &&
+             "$SECRETS_RESULT" == success &&
              "$AUDIT_RESULT" == success &&
+             "$PHP_QUALITY_RESULT" == success &&
              "$PHP_RESULT" == success &&
              "$FRONTEND_RESULT" == success &&
-             "$CONTAINER_RESULT" == success &&
-             "$MYSQL_RESULT" == success ]]
+             "$BROWSER_SESSION_RESULT" == success &&
+             "$MYSQL_RESULT" == success &&
+             "$CONTAINER_RESULT" == success ]]

@@ -1,0 +1,17 @@
+pre-commit:
+  parallel: true
+  commands:
+    pint:
+      glob: '*.php'
+      run: vendor/bin/pint --test {staged_files}
+    prettier:
+      glob: '*.{blade.php,js,mjs,css,json,yml,yaml,md}'
+      run: npx prettier --check --ignore-unknown {staged_files}
+
+pre-push:
+  parallel: true
+  commands:
+    build:
+      run: npm run build
+    analyse:
+      run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G
