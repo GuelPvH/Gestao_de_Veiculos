@@ -60,6 +60,8 @@ composer format:check
 npm run format:check
 ```
 
+Opcionalmente, você pode ativar hooks locais do Git com o [Lefthook](https://github.com/evilmartians/lefthook) usando a configuração de [lefthook.yml](lefthook.yml) (`lefthook install`) para validar formatação no `pre-commit` e build/análise estática no `pre-push`.
+
 ## Análise estática
 
 Execute `composer analyse` para analisar `app` e `routes` com PHPStan e Larastan.

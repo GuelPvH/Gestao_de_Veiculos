@@ -68,8 +68,9 @@ if (panel) {
             !Number.isFinite(snapshot.transit)
         )
             return false;
-        const age = Date.now() - snapshot.receivedAt;
-        if (age < 0 || age > 25000 || snapshot.receivedAt < minimumTime) return false;
+        const rawAge = Date.now() - snapshot.receivedAt;
+        if (rawAge < -5000 || rawAge > 25000 || snapshot.receivedAt < minimumTime) return false;
+        const age = Math.max(0, rawAge);
         latestStatus = snapshot;
         accept(snapshot.state, snapshot.transit + age);
         lastSync = performance.now() - age;

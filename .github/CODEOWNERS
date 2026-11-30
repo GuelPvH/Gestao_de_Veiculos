@@ -1,0 +1,14 @@
+# Revisores padrão para áreas críticas de infraestrutura, segurança, banco e dependências.
+/.github/ @GuelPvH
+/Dockerfile @GuelPvH
+/docker/ @GuelPvH
+/docker-compose*.yml @GuelPvH
+/compose*.yml @GuelPvH
+/.hadolint.yaml @GuelPvH
+/lefthook.yml @GuelPvH
+/database/sql/ @GuelPvH
+/app/Http/Middleware/ @GuelPvH
+/composer.json @GuelPvH
+/composer.lock @GuelPvH
+/package.json @GuelPvH
+/package-lock.json @GuelPvH
