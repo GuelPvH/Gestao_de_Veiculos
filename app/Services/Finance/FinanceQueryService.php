@@ -81,7 +81,15 @@ class FinanceQueryService
         $items = [];
         $parts = [];
         $services = [];
-        foreach (DB::table('manutencao_itens')->where('manutencao_id', $id)->orderBy('id')->get(['id', 'tipo', 'descricao', 'quantidade', 'valor_unitario']) as $item) {
+        $rows = DB::table('manutencoes as m')
+            ->leftJoin('manutencao_itens as i', 'i.manutencao_id', '=', 'm.id')
+            ->leftJoin('despesas as d', 'd.id', '=', 'm.despesa_id')
+            ->where('m.id', $id)->orderBy('i.id')
+            ->get(['i.id', 'i.tipo', 'i.descricao', 'i.quantidade', 'i.valor_unitario', 'd.id as despesa_id', 'd.protocolo', 'd.situacao', 'd.valor']);
+        foreach ($rows as $item) {
+            if ($item->id === null) {
+                continue;
+            }
             $total = Money::lineTotal(Value::string($item->quantidade), Value::string($item->valor_unitario));
             $items[] = [
                 'id' => Value::integer($item->id), 'tipo' => Value::string($item->tipo), 'descricao' => Value::string($item->descricao),
@@ -94,16 +102,15 @@ class FinanceQueryService
             }
         }
         $itemsTotal = Money::sum([...$parts, ...$services]);
-        $expense = DB::table('manutencoes as m')->join('despesas as d', 'd.id', '=', 'm.despesa_id')
-            ->where('m.id', $id)->first(['d.id', 'd.protocolo', 'd.situacao', 'd.valor']);
+        $expense = $rows->first();
 
         return [
             'itens' => $items,
             'total_pecas' => Money::sum($parts),
             'total_servicos' => Money::sum($services),
             'total' => $itemsTotal,
-            'despesa' => $expense === null ? null : [
-                'id' => Value::integer($expense->id), 'protocolo' => Value::string($expense->protocolo), 'situacao' => Value::string($expense->situacao),
+            'despesa' => $expense?->despesa_id === null ? null : [
+                'id' => Value::integer($expense->despesa_id), 'protocolo' => Value::string($expense->protocolo), 'situacao' => Value::string($expense->situacao),
                 'valor' => Money::sum([Value::string($expense->valor)]),
                 'diferenca' => Money::difference(Value::string($expense->valor), $itemsTotal),
             ],
@@ -120,12 +127,18 @@ class FinanceQueryService
         if ($unit !== null) {
             $query->where('unidade_id', $unit);
         }
-        if ($plate !== null && trim($plate) !== '') {
-            $query->whereRaw("REPLACE(REPLACE(UPPER(placa), ' ', ''), '-', '') = ?", [$this->plate($plate)]);
+        $columns = ['veiculo_id', 'placa', 'unidade_id', 'despesas_registradas', 'despesas_pagas'];
+        if ($plate === null || trim($plate) === '') {
+            $records = $query->get($columns);
+        } else {
+            $records = (clone $query)->whereIn('placa', $this->plateCandidates($plate))->get($columns);
+            if ($records->isEmpty()) {
+                $records = $this->legacyPlate($query, $plate)->get($columns);
+            }
         }
 
         $rows = [];
-        foreach ($query->get(['veiculo_id', 'placa', 'unidade_id', 'despesas_registradas', 'despesas_pagas']) as $row) {
+        foreach ($records as $row) {
             $registered = Money::sum([Value::string($row->despesas_registradas)]);
             $paid = Money::sum([Value::string($row->despesas_pagas)]);
             $rows[] = [
@@ -143,21 +156,40 @@ class FinanceQueryService
     public function monthlyCosts(string $plate, ?string $from = null, ?string $to = null): array
     {
         $unit = $this->aggregateScope();
-        foreach (['de' => $from, 'ate' => $to] as $field => $month) {
-            if ($month !== null && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month) !== 1) {
-                throw ValidationException::withMessages([$field => 'Informe o mês no formato AAAA-MM.']);
-            }
+        $this->validateMonthRange($from, $to);
+        $query = DB::table('veiculos');
+        if ($unit !== null) {
+            $query->where('unidade_id', $unit);
         }
-        if ($from !== null && $to !== null && $from > $to) {
-            throw ValidationException::withMessages(['de' => 'O mês inicial não pode ser posterior ao final.']);
-        }
-        $vehicle = DB::table('veiculos')
-            ->whereRaw("REPLACE(REPLACE(UPPER(placa), ' ', ''), '-', '') = ?", [$this->plate($plate)])
-            ->first(['id', 'unidade_id']);
-        if ($vehicle === null || ($unit !== null && Value::integer($vehicle->unidade_id) !== $unit)) {
+        $vehicle = (clone $query)->whereIn('placa', $this->plateCandidates($plate))->first(['id'])
+            ?? $this->legacyPlate($query, $plate)->first(['id']);
+        if ($vehicle === null) {
             throw ValidationException::withMessages(['veiculo' => 'Veículo não encontrado.']);
         }
-        $query = DB::table('vw_custos_veiculo_mensais')->where('veiculo_id', $vehicle->id)->orderBy('mes');
+
+        return $this->readMonthlyCosts(Value::integer($vehicle->id), $unit, $from, $to);
+    }
+
+    /**
+     * @return array{meses: list<array{mes: string, valor_despesas: string, quantidade_despesas: int}>, total: string}
+     */
+    public function monthlyCostsForVehicle(int $vehicleId, ?string $from = null, ?string $to = null): array
+    {
+        $unit = $this->aggregateScope();
+        $this->validateMonthRange($from, $to);
+
+        return $this->readMonthlyCosts($vehicleId, $unit, $from, $to);
+    }
+
+    /**
+     * @return array{meses: list<array{mes: string, valor_despesas: string, quantidade_despesas: int}>, total: string}
+     */
+    private function readMonthlyCosts(int $vehicleId, ?int $unit, ?string $from, ?string $to): array
+    {
+        $query = DB::table('vw_custos_veiculo_mensais')->where('veiculo_id', $vehicleId)->orderBy('mes');
+        if ($unit !== null) {
+            $query->whereExists(DB::table('veiculos')->select('id')->where('id', $vehicleId)->where('unidade_id', $unit));
+        }
         if ($from !== null) {
             $query->where('mes', '>=', $from.'-01');
         }
@@ -185,8 +217,38 @@ class FinanceQueryService
         return $level === 2 ? Value::integer($link->unidade_id) : null;
     }
 
-    private function plate(string $plate): string
+    private function validateMonthRange(?string $from, ?string $to): void
     {
-        return strtoupper(Value::string(preg_replace('/[\s-]+/', '', $plate)));
+        foreach (['de' => $from, 'ate' => $to] as $field => $month) {
+            if ($month !== null && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month) !== 1) {
+                throw ValidationException::withMessages([$field => 'Informe o mês no formato AAAA-MM.']);
+            }
+        }
+        if ($from !== null && $to !== null && $from > $to) {
+            throw ValidationException::withMessages(['de' => 'O mês inicial não pode ser posterior ao final.']);
+        }
+    }
+
+    /** @return list<string> */
+    private function plateCandidates(string $plate): array
+    {
+        $normalized = self::normalizePlate($plate);
+        $candidates = [$normalized, mb_strtoupper(trim($plate))];
+        if (preg_match('/^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/', $normalized) === 1) {
+            $candidates[] = substr_replace($normalized, '-', 3, 0);
+            $candidates[] = substr_replace($normalized, ' ', 3, 0);
+        }
+
+        return array_values(array_unique($candidates));
+    }
+
+    private function legacyPlate(Builder $query, string $plate): Builder
+    {
+        return $query->whereRaw("REPLACE(REPLACE(UPPER(placa), ' ', ''), '-', '') = ?", [self::normalizePlate($plate)]);
+    }
+
+    public static function normalizePlate(string $plate): string
+    {
+        return mb_strtoupper(Value::string(preg_replace('/[\s-]+/', '', $plate)));
     }
 }

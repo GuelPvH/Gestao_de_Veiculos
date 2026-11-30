@@ -281,14 +281,38 @@ class RequestReadRepository
         $dados = $this->findById($id);
         $permitidas = $this->allowed($dados);
         abort_unless(isset($permitidas[$acao]), 403);
-        $localizacao = DB::table('solicitacao_revisoes')->where('id', $dados->revisao_id)->first(['observacoes', 'origem_latitude', 'origem_longitude', 'destino_latitude', 'destino_longitude']);
-        abort_unless($localizacao !== null, 404);
-        foreach (['observacoes', 'origem_latitude', 'origem_longitude', 'destino_latitude', 'destino_longitude'] as $campo) {
-            $dados->{$campo} = $localizacao->{$campo};
+        $consulta = DB::table('solicitacao_revisoes')->where('id', $dados->revisao_id)
+            ->selectRaw("'revision' as kind, id as ord, observacoes as a, origem_latitude as b, origem_longitude as c, destino_latitude as d, destino_longitude as e")
+            ->unionAll(DB::table('solicitacao_passageiros')->where('revisao_id', $dados->revisao_id)
+                ->selectRaw("'passenger' as kind, id as ord, nome as a, NULL as b, NULL as c, NULL as d, NULL as e"))
+            ->unionAll(DB::table('solicitacao_paradas')->where('revisao_id', $dados->revisao_id)
+                ->selectRaw("'stop' as kind, ordem as ord, descricao as a, NULL as b, NULL as c, NULL as d, NULL as e"));
+
+        if ($acao === 'approve') {
+            foreach ($this->approvalOptionSubqueries($dados) as $opcoes) {
+                $consulta->unionAll($opcoes->select('*')->selectRaw('NULL as d, NULL as e'));
+            }
+        } elseif (($veiculos = $this->referencias->vehicleQuery()) !== null) {
+            $consulta->unionAll(DB::query()->fromSub(
+                $veiculos->selectRaw("'reference' as kind, id as ord, placa as a, nome as b, capacidade as c, NULL as d, NULL as e"),
+                'ref',
+            ));
         }
-        $dados->nomes_passageiros = DB::table('solicitacao_passageiros')->where('revisao_id', $dados->revisao_id)->orderBy('id')->pluck('nome')->implode("\n");
-        $dados->paradas_texto = DB::table('solicitacao_paradas')->where('revisao_id', $dados->revisao_id)->orderBy('ordem')->pluck('descricao')->implode("\n");
-        $opcoes = $acao === 'approve' ? $this->approvalOptionsForRecord($dados) : ['veiculosDisponiveis' => $this->vehicleOptions()];
+
+        $linhas = DB::query()->fromSub($consulta, 'dados_formulario')
+            ->orderByRaw("CASE WHEN kind = 'reference' THEN b END")->orderBy('ord')->get();
+        $localizacao = $linhas->firstWhere('kind', 'revision');
+        abort_unless($localizacao !== null, 404);
+        foreach (['a' => 'observacoes', 'b' => 'origem_latitude', 'c' => 'origem_longitude', 'd' => 'destino_latitude', 'e' => 'destino_longitude'] as $coluna => $campo) {
+            $dados->{$campo} = $localizacao->{$coluna};
+        }
+        $dados->nomes_passageiros = $linhas->where('kind', 'passenger')->implode('a', "\n");
+        $dados->paradas_texto = $linhas->where('kind', 'stop')->implode('a', "\n");
+        $opcoes = $acao === 'approve' ? $this->extractApprovalOptions($linhas) : [
+            'veiculosDisponiveis' => $linhas->where('kind', 'reference')->mapWithKeys(fn (stdClass $v): array => [
+                Value::integer($v->ord) => ReferenceReadRepository::label($v->a, $v->b, $v->c),
+            ])->all(),
+        ];
 
         return ['registro' => $dados, 'titulo' => $permitidas[$acao]] + $opcoes;
     }

@@ -14,7 +14,10 @@ if (panel) {
         ended = false;
     let lastSync = -Infinity,
         latestStatus = null,
-        statusGeneration = 0;
+        statusGeneration = 0,
+        serverTime = 0,
+        deadline = 0,
+        checkedDeadline = 0;
     const scope = panel.dataset.sessionScope || '';
     const statusKey = `fleet-session-status:${scope}`;
     let channel;
@@ -40,7 +43,9 @@ if (panel) {
     };
     const accept = (state, transit = 0) => {
         statusGeneration++;
-        const duration = Date.parse(state.expires_at) - Date.parse(state.server_time);
+        serverTime = Date.parse(state.server_time);
+        deadline = Date.parse(state.expires_at);
+        const duration = deadline - serverTime;
         if (!Number.isFinite(duration) || duration <= 0) {
             end();
             return;
@@ -134,6 +139,10 @@ if (panel) {
             `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
         if (seconds <= 60 && seconds > 0) modal.show();
         if (seconds > 60) modal.hide();
+        if (seconds > 60 && seconds <= 75 && checkedDeadline !== deadline && document.visibilityState === 'visible') {
+            checkedDeadline = deadline;
+            sync();
+        }
         if (seconds === 0 && !renewing) {
             password.value = '';
             end();
@@ -208,13 +217,23 @@ if (panel) {
     });
     addEventListener('focus', () => sync(false));
     setInterval(tick, 1000);
-    setInterval(sync, 30000);
+    const acceptRendered = (state, transit) => {
+        const observed = Date.parse(state?.server_time);
+        const expires = Date.parse(state?.expires_at);
+        if (ended || renewing || state?.state !== 'ACTIVE' || !Number.isFinite(observed) || !Number.isFinite(expires))
+            return;
+        if (observed < serverTime || (observed === serverTime && expires < deadline)) return;
+        accept(state, transit);
+        if (!ended) shareStatus(state, transit);
+    };
+    addEventListener('fleet:session-snapshot', ({ detail }) => {
+        if (detail?.scope === scope) acceptRendered(detail.state, detail.transit);
+    });
     try {
         if (panel.dataset.sessionInitial) {
             const initial = JSON.parse(panel.dataset.sessionInitial);
             const navigation = performance.getEntriesByType('navigation')[0];
-            accept(initial, navigation ? Math.max(0, performance.now() - navigation.responseStart) : 0);
-            if (!ended) shareStatus(initial);
+            acceptRendered(initial, navigation ? Math.max(0, performance.now() - navigation.responseStart) : 0);
         }
     } catch (_) {}
     if (remaining === null) sync();

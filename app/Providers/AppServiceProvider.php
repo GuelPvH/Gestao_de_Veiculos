@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Database\PersistentMySqlConnector;
 use App\Services\Auth\FleetUserProvider;
 use App\Services\Authorization\AccessContext;
 use App\Support\Value;
@@ -23,6 +24,8 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->scoped(AccessContext::class);
+        $this->app->bind('db.connector.mysql', PersistentMySqlConnector::class);
+        $this->app->bind('db.connector.mariadb', PersistentMySqlConnector::class);
     }
 
     public function boot(): void

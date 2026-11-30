@@ -1,6 +1,29 @@
 <?php
 
+use App\Database\PersistentMySqlConnector;
 use Illuminate\Support\Str;
+
+$persistent = filter_var(env('DB_PERSISTENT', false), FILTER_VALIDATE_BOOL);
+$mysqlSession = [
+    'charset' => env('DB_CHARSET', 'utf8mb4'),
+    'collation' => env('DB_COLLATION', 'utf8mb4_unicode_ci'),
+    'timezone' => '+00:00',
+    'strict' => true,
+];
+$mysqlOptions = [];
+if (extension_loaded('pdo_mysql')) {
+    $mysqlOptions = [
+        PDO::ATTR_PERSISTENT => $persistent,
+        PDO::ATTR_EMULATE_PREPARES => filter_var(env('DB_EMULATE_PREPARES', false), FILTER_VALIDATE_BOOL),
+        PDO::ATTR_TIMEOUT => max(1, (int) env('DB_CONNECT_TIMEOUT', 5)),
+    ];
+    if ($ca = env('MYSQL_ATTR_SSL_CA')) {
+        $mysqlOptions[constant(PHP_VERSION_ID >= 80400 ? 'Pdo\\Mysql::ATTR_SSL_CA' : 'PDO::MYSQL_ATTR_SSL_CA')] = $ca;
+    }
+    if ($persistent && ($init = PersistentMySqlConnector::initializationCommand($mysqlSession)) !== null) {
+        $mysqlOptions[PersistentMySqlConnector::initCommandOption()] = $init;
+    }
+}
 
 return [
 
@@ -43,9 +66,8 @@ return [
             'transaction_mode' => 'DEFERRED',
         ],
 
-        'mysql' => [
+        'mysql' => $mysqlSession + [
             'driver' => 'mysql',
-            'timezone' => '+00:00',
             'url' => env('DB_URL'),
             'host' => env('DB_HOST', '127.0.0.1'),
             'port' => env('DB_PORT', '3306'),
@@ -54,20 +76,13 @@ return [
             'password' => env('DB_PASSWORD', ''),
             'unix_socket' => env('DB_SOCKET', ''),
             'use_db_after_connecting' => false,
-            'charset' => env('DB_CHARSET', 'utf8mb4'),
-            'collation' => env('DB_COLLATION', 'utf8mb4_unicode_ci'),
             'prefix' => '',
             'prefix_indexes' => true,
-            'strict' => true,
             'engine' => null,
-            'options' => extension_loaded('pdo_mysql') ? array_filter([
-                constant(PHP_VERSION_ID >= 80400 ? 'Pdo\\Mysql::ATTR_SSL_CA' : 'PDO::MYSQL_ATTR_SSL_CA') => env('MYSQL_ATTR_SSL_CA'),
-                PDO::ATTR_PERSISTENT => filter_var(env('DB_PERSISTENT', false), FILTER_VALIDATE_BOOL),
-                PDO::ATTR_EMULATE_PREPARES => filter_var(env('DB_EMULATE_PREPARES', false), FILTER_VALIDATE_BOOL),
-            ]) : [],
+            'options' => $mysqlOptions,
         ],
 
-        'mariadb' => [
+        'mariadb' => $mysqlSession + [
             'driver' => 'mariadb',
             'url' => env('DB_URL'),
             'host' => env('DB_HOST', '127.0.0.1'),
@@ -77,17 +92,10 @@ return [
             'password' => env('DB_PASSWORD', ''),
             'unix_socket' => env('DB_SOCKET', ''),
             'use_db_after_connecting' => false,
-            'charset' => env('DB_CHARSET', 'utf8mb4'),
-            'collation' => env('DB_COLLATION', 'utf8mb4_unicode_ci'),
             'prefix' => '',
             'prefix_indexes' => true,
-            'strict' => true,
             'engine' => null,
-            'options' => extension_loaded('pdo_mysql') ? array_filter([
-                constant(PHP_VERSION_ID >= 80400 ? 'Pdo\\Mysql::ATTR_SSL_CA' : 'PDO::MYSQL_ATTR_SSL_CA') => env('MYSQL_ATTR_SSL_CA'),
-                PDO::ATTR_PERSISTENT => filter_var(env('DB_PERSISTENT', false), FILTER_VALIDATE_BOOL),
-                PDO::ATTR_EMULATE_PREPARES => filter_var(env('DB_EMULATE_PREPARES', false), FILTER_VALIDATE_BOOL),
-            ]) : [],
+            'options' => $mysqlOptions,
         ],
 
         'pgsql' => [

@@ -201,14 +201,18 @@ if (typeof window !== 'undefined') {
     }
 
     if (controles.length > 0) {
-        for (const formulario of document.querySelectorAll('form[data-loading-form]')) {
-            formulario.addEventListener('submit', (evento) => {
-                if (evento.defaultPrevented || !formulario.checkValidity()) return;
-                for (const controle of controles) {
-                    controle.setState('loading');
-                }
-            });
-        }
+        document.addEventListener('submit', (evento) => {
+            const formulario = evento.target;
+            if (
+                !formulario.matches('form[data-loading-form]') ||
+                evento.defaultPrevented ||
+                !formulario.checkValidity()
+            )
+                return;
+            for (const controle of controles) {
+                controle.setState('loading');
+            }
+        });
         window.addEventListener('pageshow', () => {
             for (const controle of controles) {
                 if (controle.getState() === 'loading') {

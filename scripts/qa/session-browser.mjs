@@ -188,7 +188,7 @@ try {
     await first.clock.fastForward(1000);
     assert.doesNotMatch(first.url(), /entrar/);
     checks.push({ test: 'altered wall clock does not trigger expiration', passed: true });
-    // Advance past the 29:30 periodic sync and its 25s shared cache before simulating suspension expiry.
+    // Advance past the shared cache from renewal before simulating suspension expiry.
     await first.clock.runFor(28000);
     elapsed = 60 * 60000;
     await second.evaluate(() => dispatchEvent(new Event('focus')));
@@ -216,6 +216,19 @@ try {
         'The validated state rendered by the server should avoid a startup status request.',
     );
     checks.push({ test: 'server-rendered initial state avoids redundant startup status request', passed: true });
+    elapsed = 28 * 60000;
+    await first.clock.fastForward(elapsed);
+    assert.equal(statuses, beforeSeed, 'Idle pages do not poll for session status.');
+    await first.bringToFront();
+    const warningStatus = first.waitForResponse((response) => new URL(response.url()).pathname === '/sessao/status');
+    elapsed += 46000;
+    await Promise.all([first.clock.runFor(46000), warningStatus]);
+    assert.equal(statuses, beforeSeed + 1, 'The server is checked once just before showing the warning.');
+    elapsed = 29 * 60000;
+    await first.clock.runFor(14000);
+    await first.locator('#fleet-session-warning').waitFor({ state: 'visible' });
+    assert.equal(statuses, beforeSeed + 1);
+    checks.push({ test: 'no idle polling; one status request before the warning', passed: true });
     assert.deepEqual(errors, []);
     const report = {
         browser: browser.version(),

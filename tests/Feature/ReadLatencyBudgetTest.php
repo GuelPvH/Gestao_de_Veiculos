@@ -2,13 +2,16 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\FinanceController;
 use App\Http\Controllers\RecordController;
 use App\Http\Controllers\TicketController;
 use App\Http\Controllers\VehicleController;
 use App\Services\Authorization\AccessContext;
+use App\Services\Finance\FinanceQueryService;
 use App\Services\Read\FleetReadRepository;
 use App\Services\Read\OperationalReadRepository;
 use App\Services\Read\OperationCatalog;
+use App\Services\Read\ReferenceReadRepository;
 use App\Services\Requests\RequestReadRepository;
 use App\Services\Tickets\TicketService;
 use Illuminate\Http\Request;
@@ -207,6 +210,95 @@ class ReadLatencyBudgetTest extends TestCase
         $this->assertArrayHasKey('edit', $actions);
         $this->assertArrayNotHasKey('block', $actions);
         $this->assertArrayNotHasKey('release', $actions, 'A manutenção vinculada não pode ser liberada como bloqueio manual.');
+    }
+
+    public function test_reference_vehicles_read_the_active_vehicles_from_the_current_unit(): void
+    {
+        $this->permissions('frota', 2, ['selecionar']);
+        DB::table('veiculos')->where('id', 2)->update(['situacao_cadastro' => 'inativo']);
+        [$options, $queries] = $this->measured(fn () => app(ReferenceReadRepository::class)->vehicles());
+
+        $this->assertSame([1], array_keys($options));
+        $this->assertCount(1, $queries);
+        $this->assertStringContainsString('from "veiculos"', $queries[0]['query']);
+    }
+
+    public function test_request_forms_batch_revision_passengers_stops_and_scoped_options(): void
+    {
+        $link = app(AccessContext::class)->link();
+        $this->permissions('solicitacoes', 2, ['aprovar', 'editar']);
+        foreach (['consultar', 'selecionar'] as $action) {
+            ReadFixture::grant('frota', $action, 2);
+        }
+        app(AccessContext::class)->load($link);
+        DB::table('veiculos')->update(['capacidade' => 4]);
+        DB::table('reservas')->whereIn('id', [2, 3])->update(['situacao' => 'liberada']);
+        DB::table('motoristas')->insert(['usuario_id' => 2, 'categorias_autorizadas' => 'B', 'validade_cnh' => '2027-12-31', 'ativo' => 1]);
+        DB::table('solicitacao_revisoes')->where('id', 2)->update(['observacoes' => 'Levar os documentos', 'origem_latitude' => -8.76]);
+        DB::table('solicitacao_passageiros')->insert([
+            ['id' => 4, 'revisao_id' => 2, 'nome' => 'Passageiro B'],
+            ['id' => 2, 'revisao_id' => 2, 'nome' => 'Passageiro A'],
+            ['id' => 3, 'revisao_id' => 3, 'nome' => 'Outra solicitação'],
+        ]);
+        DB::table('solicitacao_paradas')->insert([
+            ['id' => 5, 'revisao_id' => 2, 'ordem' => 2, 'descricao' => 'Segunda parada'],
+            ['id' => 6, 'revisao_id' => 2, 'ordem' => 1, 'descricao' => 'Primeira parada'],
+        ]);
+
+        foreach (['approve', 'revision'] as $action) {
+            [$data, $queries] = $this->measured(fn () => app(RequestReadRepository::class)->formData(2, $action));
+            $this->assertCount(2, $queries, 'Orçamento do formulário '.$action);
+            $this->assertStringContainsString('union all', $queries[1]['query']);
+            $this->assertSame('Levar os documentos', $data['registro']->observacoes);
+            $this->assertSame(-8.76, (float) $data['registro']->origem_latitude);
+            $this->assertSame("Passageiro A\nPassageiro B", $data['registro']->nomes_passageiros);
+            $this->assertSame("Primeira parada\nSegunda parada", $data['registro']->paradas_texto);
+            $this->assertArrayHasKey($action === 'approve' ? 2 : 1, $data['veiculosDisponiveis']);
+            $this->assertArrayNotHasKey(3, $data['veiculosDisponiveis']);
+            if ($action === 'approve') {
+                $this->assertSame('B', $data['motoristasCnh'][2]);
+            }
+        }
+    }
+
+    public function test_finance_summary_reuses_the_selected_vehicle_for_monthly_costs(): void
+    {
+        $this->permissions('despesas', 2, ['ver_valores']);
+        DB::table('veiculos')->where('id', 1)->update(['placa' => 'A BC-1D21']);
+        DB::table('vw_resumo_financeiro_veiculo')->insert([
+            ['veiculo_id' => 1, 'placa' => 'A BC-1D21', 'unidade_id' => 1, 'despesas_registradas' => 125, 'despesas_pagas' => 30],
+            ['veiculo_id' => 2, 'placa' => 'ABC1D22', 'unidade_id' => 1, 'despesas_registradas' => 50, 'despesas_pagas' => 0],
+            ['veiculo_id' => 3, 'placa' => 'ABC1D23', 'unidade_id' => 2, 'despesas_registradas' => 99, 'despesas_pagas' => 0],
+        ]);
+        DB::table('vw_custos_veiculo_mensais')->insert(['veiculo_id' => 1, 'unidade_id' => 1, 'mes' => '2026-10-01', 'valor_despesas' => 125, 'quantidade_despesas' => 2]);
+        $finance = app(FinanceQueryService::class);
+        [$filtered, $indexed] = $this->measured(fn () => $finance->vehicleSummary('abc-1d22'));
+        $this->assertCount(1, $indexed);
+        $this->assertStringContainsString('"placa" in', $indexed[0]['query']);
+        $this->assertSame([2], array_column($filtered, 'veiculo_id'));
+
+        $request = Request::create('/financeiro/resumo', 'GET', ['veiculo' => 'abc-1d21', 'de' => '2026-10']);
+        [$view, $queries] = $this->measured(fn () => app(FinanceController::class)->summary($request, $finance, app(FleetReadRepository::class)));
+        $data = $view->getData();
+        $this->assertCount(2, $queries);
+        $this->assertSame(['A BC-1D21', 'ABC1D22'], array_keys($data['opcoesVeiculos']));
+        $this->assertSame([1], array_column($data['resumo'], 'veiculo_id'));
+        $this->assertSame('95.00', $data['totais']['pendente']);
+        $this->assertSame('125.00', $data['mensal']['total']);
+    }
+
+    public function test_maintenance_costs_keep_the_linked_expense_when_no_items_exist(): void
+    {
+        $this->permissions('despesas', 2, ['ver_valores']);
+        DB::table('manutencoes')->where('id', 1)->update(['despesa_id' => 1]);
+        $record = app(FleetReadRepository::class)->record('maintenance', 1);
+        [$costs, $queries] = $this->measured(fn () => app(FinanceQueryService::class)->maintenanceCosts(1, $record));
+
+        $this->assertCount(1, $queries);
+        $this->assertSame([], $costs['itens']);
+        $this->assertSame('0.00', $costs['total']);
+        $this->assertSame(1, $costs['despesa']['id']);
+        $this->assertSame('12345.67', $costs['despesa']['diferenca']);
     }
 
     public function test_ticket_fine_and_request_details_batch_children_into_two_reads(): void
