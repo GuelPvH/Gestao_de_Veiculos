@@ -4,6 +4,7 @@ namespace App\Services\Reports;
 
 use App\Services\Auth\ProcedureRunner;
 use App\Services\Authorization\AccessContext;
+use App\Services\Files\PrivateFileService;
 use App\Services\Read\FleetReadRepository;
 use App\Support\Value;
 use Carbon\CarbonImmutable;
@@ -107,7 +108,7 @@ class ReportExportService
         abort_unless(is_string($codigo), 404);
         abort_unless($this->allStillAllowed($codigo, $id, Value::integer($exportacao->total_registros)), 403);
         $chave = Value::string($exportacao->chave_armazenamento);
-        abort_unless(preg_match('/^relatorios\/[A-Za-z0-9]{40}\.(csv|pdf)$/D', $chave) === 1 && Storage::disk('local')->exists($chave), 404);
+        abort_unless(preg_match('/^relatorios\/[A-Za-z0-9]{40}\.(csv|pdf)$/D', $chave) === 1 && Storage::disk(PrivateFileService::diskName())->exists($chave), 404);
 
         return $exportacao;
     }
@@ -118,7 +119,7 @@ class ReportExportService
         abort_unless(in_array($exportacao->formato, ['csv', 'pdf'], true) && pathinfo(Value::string($exportacao->chave_armazenamento), PATHINFO_EXTENSION) === $exportacao->formato, 404);
         $mime = $exportacao->formato === 'pdf' ? 'application/pdf' : 'text/csv; charset=UTF-8';
 
-        return Storage::disk('local')->download(Value::string($exportacao->chave_armazenamento), Value::nullableString($exportacao->nome_original), ['Content-Type' => $mime, 'Cache-Control' => 'private, no-store']);
+        return Storage::disk(PrivateFileService::diskName())->download(Value::string($exportacao->chave_armazenamento), Value::nullableString($exportacao->nome_original), ['Content-Type' => $mime, 'Cache-Control' => 'private, no-store']);
     }
 
     /**
@@ -183,7 +184,7 @@ class ReportExportService
             if (rewind($arquivo) === false) {
                 throw new RuntimeException('Não foi possível preparar o CSV para armazenamento.');
             }
-            if (! Storage::disk('local')->writeStream($chave, $arquivo)) {
+            if (! Storage::disk(PrivateFileService::diskName())->writeStream($chave, $arquivo)) {
                 throw new RuntimeException('Não foi possível armazenar o CSV privado.');
             }
             fclose($arquivo);
@@ -210,7 +211,7 @@ class ReportExportService
             DB::table('exportacoes')->where('id', $id)->whereIn('situacao', ['previa', 'fila', 'processando'])->update(['situacao' => 'falhou', 'erro_codigo' => 'GERACAO_CSV']);
             if ($chave !== null) {
                 try {
-                    Storage::disk('local')->delete($chave);
+                    Storage::disk(PrivateFileService::diskName())->delete($chave);
                 } catch (Throwable $limpeza) {
                     report($limpeza);
                 }
@@ -234,7 +235,7 @@ class ReportExportService
                 throw new RuntimeException('Seleção inválida para o PDF.');
             }
             $conteudo = app(ReportPdfRenderer::class)->render($id, $codigo, $campos, $registros, $filtros);
-            if (! Storage::disk('local')->put($chave, $conteudo)) {
+            if (! Storage::disk(PrivateFileService::diskName())->put($chave, $conteudo)) {
                 throw new RuntimeException('Não foi possível armazenar o PDF privado.');
             }
             DB::transaction(function () use ($id, $usuario, $chave, $conteudo, $registros): void {
@@ -256,7 +257,7 @@ class ReportExportService
             DB::table('exportacoes')->where('id', $id)->whereIn('situacao', ['previa', 'fila', 'processando'])
                 ->update(['situacao' => 'falhou', 'erro_codigo' => 'GERACAO_PDF']);
             try {
-                Storage::disk('local')->delete($chave);
+                Storage::disk(PrivateFileService::diskName())->delete($chave);
             } catch (Throwable $limpeza) {
                 report($limpeza);
             }

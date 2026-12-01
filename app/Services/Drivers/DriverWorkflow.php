@@ -30,7 +30,7 @@ class DriverWorkflow
 
     public function canManage(): bool
     {
-        return $this->manageLevel() > 0;
+        return $this->manageLevel() >= 2;
     }
 
     /**
@@ -139,8 +139,9 @@ class DriverWorkflow
     {
         abort_unless($this->canManage(), 403);
         $arquivoId = $arquivo !== null ? $this->arquivos->store($arquivo) : null;
+        $arquivoAnteriorId = null;
         try {
-            DB::transaction(function () use ($usuarioId, $dados, $arquivoId): void {
+            DB::transaction(function () use ($usuarioId, $dados, $arquivoId, &$arquivoAnteriorId): void {
                 $motorista = DB::table('motoristas as m')
                     ->join('usuarios as u', 'u.id', '=', 'm.usuario_id')
                     ->where('m.usuario_id', $usuarioId)
@@ -149,6 +150,7 @@ class DriverWorkflow
                 abort_unless($motorista !== null, 404);
                 $unidadeId = Value::integer($motorista->unidade_id);
                 $this->authorizeManageUnit($usuarioId, $unidadeId);
+                $arquivoAnteriorId = $motorista->cnh_arquivo_id !== null ? Value::integer($motorista->cnh_arquivo_id) : null;
                 $numeroCnh = $this->normalizeCnhNumber(Value::string($dados['numero_cnh']));
                 if (DB::table('motoristas')->where('numero_cnh', $numeroCnh)->where('usuario_id', '<>', $usuarioId)->exists()) {
                     throw ValidationException::withMessages(['numero_cnh' => 'Este número de CNH já está cadastrado para outro motorista.']);
@@ -178,6 +180,13 @@ class DriverWorkflow
                 $this->arquivos->discardUnlinked($arquivoId);
             }
             throw $erro;
+        }
+        if ($arquivoId !== null && $arquivoAnteriorId !== null && $arquivoAnteriorId !== $arquivoId) {
+            try {
+                $this->arquivos->discardUnlinked($arquivoAnteriorId, false);
+            } catch (Throwable $erro) {
+                report($erro);
+            }
         }
     }
 
@@ -251,8 +260,10 @@ class DriverWorkflow
 
     private function authorizeManageUnit(int $usuarioId, int $unidadeId): void
     {
-        $podeFrota = $this->acesso->can('frota', 'gerenciar', null, $unidadeId);
-        $podeUsuario = $this->acesso->can('usuarios', 'editar', $usuarioId, $unidadeId);
+        $podeFrota = $this->acesso->level('frota', 'gerenciar') >= 2
+            && $this->acesso->can('frota', 'gerenciar', null, $unidadeId);
+        $podeUsuario = $this->acesso->level('usuarios', 'editar') >= 2
+            && $this->acesso->can('usuarios', 'editar', $usuarioId, $unidadeId);
         abort_unless($podeFrota || $podeUsuario, 403);
     }
 

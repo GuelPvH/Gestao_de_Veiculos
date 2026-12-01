@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\FinanceController;
+use App\Http\Controllers\FineController;
 use App\Http\Controllers\RecordController;
 use App\Http\Controllers\TicketController;
 use App\Http\Controllers\VehicleController;
@@ -314,11 +315,7 @@ class ReadLatencyBudgetTest extends TestCase
         $this->assertSame(1, (int) $ticketView->getData()['chamado']->id);
 
         ReadFixture::profile(3);
-        $fineRequest = Request::create('/financeiro/multas/1');
-        $fineRoute = (new Route('GET', '/financeiro/multas/{registro}', fn () => null))->defaults('tela', 'fines');
-        $fineRoute->bind($fineRequest);
-        $fineRequest->setRouteResolver(fn () => $fineRoute);
-        [$fineView, $fineQueries] = $this->measured(fn () => app(RecordController::class)->show($fineRequest, 1));
+        [$fineView, $fineQueries] = $this->measured(fn () => app(FineController::class)->show(1));
         $this->assertCount(2, $fineQueries, 'Multa: uma leitura autorizada e uma leitura agrupada de eventos, anexos, comprovantes e conferências.');
         $this->assertSame(1, (int) $fineView->getData()['registro']->id);
 

@@ -43,7 +43,13 @@
             @if (Route::has('account.index'))
                 <a href="{{ route('account.index') }}" class="nav-link mt-2">Conta e aparência</a>
             @endif
-            <form action="{{ route('logout') }}" method="post" data-loading-form data-profile-switch>
+            <form
+                action="{{ route('logout') }}"
+                method="post"
+                data-loading-form
+                data-profile-switch
+                data-session-logout
+            >
                 @csrf
                 <button class="btn btn-link w-100" type="submit">Sair</button>
             </form>

@@ -13,7 +13,7 @@
                     inputmode="numeric"
                     maxlength="14"
                 />
-                <x-forms.password nome="senha_atual" rotulo="Código temporário" />
+                <x-forms.password nome="senha_atual" rotulo="Código temporário" autocomplete="one-time-code" />
                 <x-forms.password nome="nova_senha" rotulo="Nova senha" autocomplete="new-password" />
                 <x-forms.password
                     nome="nova_senha_confirmation"

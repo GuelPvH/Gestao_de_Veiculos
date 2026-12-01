@@ -14,20 +14,30 @@ use Throwable;
 
 class PrivateFileService
 {
+    public static function diskName(): string
+    {
+        return Value::string(config('filesystems.private_disk', 'local'));
+    }
+
     /**
      * Persiste o arquivo no disco privado e os metadados; o vínculo opcional participa da mesma transação.
      * Não use o callback para procedures que iniciam sua própria transação.
 
-     * Arquiva apenas um upload próprio sem referências; preserva metadados para auditoria. */
-    public function discardUnlinked(int $arquivoId): bool
+     * Arquiva apenas um upload próprio (por padrão) sem referências; preserva metadados para auditoria. */
+    public function discardUnlinked(int $arquivoId, bool $apenasProprio = true): bool
     {
         $usuario = Auth::id();
         abort_unless($usuario !== null, 401);
-        $chave = DB::transaction(function () use ($arquivoId, $usuario): ?string {
-            $arquivo = DB::table('arquivos')->where('id', $arquivoId)->where('enviado_por', (int) $usuario)->lockForUpdate()->first(['chave_armazenamento', 'situacao']);
+        $chave = DB::transaction(function () use ($arquivoId, $usuario, $apenasProprio): ?string {
+            $consulta = DB::table('arquivos')->where('id', $arquivoId);
+            if ($apenasProprio) {
+                $consulta->where('enviado_por', (int) $usuario);
+            }
+            $arquivo = $consulta->lockForUpdate()->first(['chave_armazenamento', 'situacao']);
             if ($arquivo === null || $arquivo->situacao !== 'disponivel') {
                 return null;
             }
+            $uniao = null;
             foreach ([
                 ['configuracao_sistema', 'logo_arquivo_id'],
                 ['motoristas', 'cnh_arquivo_id'],
@@ -37,9 +47,11 @@ class PrivateFileService
                 ['exportacoes', 'arquivo_id'],
                 ['anexos', 'arquivo_id'],
             ] as [$tabela, $coluna]) {
-                if (DB::table($tabela)->where($coluna, $arquivoId)->exists()) {
-                    return null;
-                }
+                $referencia = DB::table($tabela)->selectRaw('1')->where($coluna, $arquivoId);
+                $uniao = $uniao === null ? $referencia : $uniao->unionAll($referencia);
+            }
+            if (DB::query()->fromSub($uniao, 'referencias')->exists()) {
+                return null;
             }
             DB::table('arquivos')->where('id', $arquivoId)->update(['situacao' => 'arquivado']);
 
@@ -48,7 +60,7 @@ class PrivateFileService
         if ($chave === null) {
             return false;
         }
-        Storage::disk('local')->delete($chave);
+        Storage::disk(self::diskName())->delete($chave);
 
         return true;
     }
@@ -71,7 +83,7 @@ class PrivateFileService
         $nome = basename(str_replace(chr(92), '/', $arquivo->getClientOriginalName()));
         $nome = trim(preg_replace('/[[:cntrl:]]/u', '', $nome) ?? '');
         $nome = mb_strcut($nome === '' ? 'anexo.'.$extensao : $nome, 0, 255, 'UTF-8');
-        $chave = Storage::disk('local')->putFileAs('anexos', $arquivo, Str::random(40).'.'.$extensao);
+        $chave = Storage::disk(self::diskName())->putFileAs('anexos', $arquivo, Str::random(40).'.'.$extensao);
         if (! is_string($chave)) {
             throw new RuntimeException('Não foi possível armazenar o anexo.');
         }
@@ -94,7 +106,7 @@ class PrivateFileService
                 return $id;
             });
         } catch (Throwable $erro) {
-            Storage::disk('local')->delete($chave);
+            Storage::disk(self::diskName())->delete($chave);
             throw $erro;
         }
     }

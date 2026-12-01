@@ -7,6 +7,7 @@ use App\Http\Requests\VehicleDocumentRequest;
 use App\Http\Requests\VehicleInputRequest;
 use App\Http\Requests\VehicleTransferRequest;
 use App\Services\Authorization\AccessContext;
+use App\Services\Files\PrivateFileService;
 use App\Services\Read\FleetReadRepository;
 use App\Services\Read\OperationCatalog;
 use App\Services\Vehicles\VehicleWorkflow;
@@ -123,9 +124,9 @@ class VehicleController extends Controller
     public function downloadDocument(int $registro, int $documento): StreamedResponse
     {
         $arquivo = $this->fluxo->downloadDocument($registro, $documento);
-        abort_unless(Storage::disk('local')->exists(Value::string($arquivo->chave_armazenamento)), 404);
+        abort_unless(Storage::disk(PrivateFileService::diskName())->exists(Value::string($arquivo->chave_armazenamento)), 404);
 
-        return Storage::disk('local')->download(Value::string($arquivo->chave_armazenamento), Value::nullableString($arquivo->nome_original), ['Content-Type' => 'application/octet-stream']);
+        return Storage::disk(PrivateFileService::diskName())->download(Value::string($arquivo->chave_armazenamento), Value::nullableString($arquivo->nome_original), ['Content-Type' => 'application/octet-stream']);
     }
 
     /**

@@ -25,6 +25,10 @@ class PrivateResponse
         $resposta->headers->set('Referrer-Policy', $referrer);
         $resposta->headers->set('X-Content-Type-Options', 'nosniff');
         $resposta->headers->set('X-Frame-Options', 'SAMEORIGIN');
+        $resposta->headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+        if ($requisicao->isSecure()) {
+            $resposta->headers->set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+        }
 
         return $resposta;
     }

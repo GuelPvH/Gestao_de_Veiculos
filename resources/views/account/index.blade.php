@@ -92,17 +92,6 @@
         </x-ui.panel>
     </div>
     <x-ui.panel titulo="Segurança do e-mail">
-        @if (session('status'))
-            <x-ui.alert>{{ session('status') }}</x-ui.alert>
-        @endif
-        @if ($errors->any())
-            <x-ui.alert tom="danger">
-                <ul class="mb-0">
-                    @foreach ($errors->all() as $error)
-                        <li>{{ $error }}</li>
-                    @endforeach</ul
-            ></x-ui.alert>
-        @endif
         <p>{{ $usuario->email_verificado_em ? 'Seu endereço atual foi confirmado.' : 'Seu endereço atual ainda precisa ser confirmado.' }}</p>
         @if ($usuario->email_pendente)
             <p>Endereço aguardando confirmação: {{ $usuario->email_pendente }}.</p>
@@ -151,7 +140,8 @@
                             <td>{{ $leituras->format($sessao->criado_em,'datetime') }}</td>
                             <td>{{ $leituras->format($sessao->ultima_atividade_em,'datetime') }}</td>
                             <td>
-                                {{ $sessao->encerrada_em ? 'Encerrada · '.str_replace('_',' ',$sessao->motivo_encerramento) : (\Carbon\CarbonImmutable::parse($sessao->expira_em,'UTC')->isPast() ? 'Prazo encerrado' : ($sessao->id === session('fleet_session.id') ? 'Sessão atual' : 'Aberta')) }}
+                                @php ($prazoEncerrado = \Carbon\CarbonImmutable::parse($sessao->expira_em, 'UTC')->isPast() || (! empty($sessao->reautenticar_ate) && \Carbon\CarbonImmutable::parse($sessao->reautenticar_ate, 'UTC')->isPast()))
+                                {{ $sessao->encerrada_em ? 'Encerrada · '.str_replace('_', ' ', $sessao->motivo_encerramento) : ($prazoEncerrado ? 'Prazo encerrado' : ($sessao->id === session('fleet_session.id') ? 'Sessão atual' : 'Aberta')) }}
                             </td>
                         </tr>
                     @endforeach

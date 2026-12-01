@@ -5,8 +5,10 @@ namespace App\Services\Vehicles;
 use App\Services\Auth\ProcedureRunner;
 use App\Services\Authorization\AccessContext;
 use App\Services\Files\PrivateFileService;
+use App\Services\Finance\FinanceQueryService;
 use App\Support\Value;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -307,22 +309,47 @@ class VehicleWorkflow
      */
     private function checkIdentifiers(array $dados, ?int $except = null): void
     {
+        $placa = ($dados['placa'] ?? null) !== null && $dados['placa'] !== '' ? Value::string($dados['placa']) : null;
+        $renavam = ($dados['renavam'] ?? null) !== null && $dados['renavam'] !== '' ? Value::string($dados['renavam']) : null;
+        $chassi = ($dados['chassi'] ?? null) !== null && $dados['chassi'] !== '' ? Value::string($dados['chassi']) : null;
+        if ($placa === null && $renavam === null && $chassi === null) {
+            return;
+        }
+        $normalizada = $placa !== null ? FinanceQueryService::normalizePlate($placa) : null;
+        $candidatos = $placa !== null ? FinanceQueryService::plateCandidates($placa) : [];
+        $consulta = DB::table('veiculos')->where(function (Builder $busca) use ($normalizada, $candidatos, $renavam, $chassi): void {
+            if ($normalizada !== null) {
+                $busca->orWhere(function (Builder $q) use ($candidatos, $normalizada): void {
+                    $q->whereIn('placa', $candidatos)
+                        ->orWhereRaw("REPLACE(REPLACE(UPPER(placa), ' ', ''), '-', '') = ?", [$normalizada]);
+                });
+            }
+            if ($renavam !== null) {
+                $busca->orWhere('renavam', $renavam);
+            }
+            if ($chassi !== null) {
+                $busca->orWhere('chassi', $chassi);
+            }
+        });
+        if ($except !== null) {
+            $consulta->where('id', '<>', $except);
+        }
+        $conflitos = $consulta->limit(3)->get(['placa', 'renavam', 'chassi']);
+        if ($conflitos->isEmpty()) {
+            return;
+        }
         foreach (['placa', 'renavam', 'chassi'] as $campo) {
-            if (($dados[$campo] ?? null) === null || $dados[$campo] === '') {
-                continue;
-            }
-            $consulta = DB::table('veiculos');
-            if ($campo === 'placa') {
-                $normalizada = strtoupper(preg_replace('/[\s-]+/', '', Value::string($dados[$campo])) ?? '');
-                $consulta->whereRaw("REPLACE(REPLACE(UPPER(placa), ' ', ''), '-', '') = ?", [$normalizada]);
-            } else {
-                $consulta->where($campo, $dados[$campo]);
-            }
-            if ($except !== null) {
-                $consulta->where('id', '<>', $except);
-            }
-            if ($consulta->exists()) {
-                throw ValidationException::withMessages([$campo => 'Este identificador já pertence a outro veículo.']);
+            foreach ($conflitos as $registro) {
+                if ($campo === 'placa' && $normalizada !== null
+                    && FinanceQueryService::normalizePlate(Value::string($registro->placa)) === $normalizada) {
+                    throw ValidationException::withMessages(['placa' => 'Este identificador já pertence a outro veículo.']);
+                }
+                if ($campo === 'renavam' && $renavam !== null && Value::nullableString($registro->renavam) === $renavam) {
+                    throw ValidationException::withMessages(['renavam' => 'Este identificador já pertence a outro veículo.']);
+                }
+                if ($campo === 'chassi' && $chassi !== null && Value::nullableString($registro->chassi) === $chassi) {
+                    throw ValidationException::withMessages(['chassi' => 'Este identificador já pertence a outro veículo.']);
+                }
             }
         }
     }

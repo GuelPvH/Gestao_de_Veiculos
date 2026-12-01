@@ -131,7 +131,7 @@ class FinanceQueryService
         if ($plate === null || trim($plate) === '') {
             $records = $query->get($columns);
         } else {
-            $records = (clone $query)->whereIn('placa', $this->plateCandidates($plate))->get($columns);
+            $records = (clone $query)->whereIn('placa', self::plateCandidates($plate))->get($columns);
             if ($records->isEmpty()) {
                 $records = $this->legacyPlate($query, $plate)->get($columns);
             }
@@ -161,7 +161,7 @@ class FinanceQueryService
         if ($unit !== null) {
             $query->where('unidade_id', $unit);
         }
-        $vehicle = (clone $query)->whereIn('placa', $this->plateCandidates($plate))->first(['id'])
+        $vehicle = (clone $query)->whereIn('placa', self::plateCandidates($plate))->first(['id'])
             ?? $this->legacyPlate($query, $plate)->first(['id']);
         if ($vehicle === null) {
             throw ValidationException::withMessages(['veiculo' => 'Veículo não encontrado.']);
@@ -230,7 +230,7 @@ class FinanceQueryService
     }
 
     /** @return list<string> */
-    private function plateCandidates(string $plate): array
+    public static function plateCandidates(string $plate): array
     {
         $normalized = self::normalizePlate($plate);
         $candidates = [$normalized, mb_strtoupper(trim($plate))];

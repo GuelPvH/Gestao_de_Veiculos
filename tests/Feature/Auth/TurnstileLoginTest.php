@@ -21,6 +21,7 @@ class TurnstileLoginTest extends TestCase
         $this->withoutVite();
         RateLimiter::clear('fleet-login:'.hash('sha256', 'conta-valida|127.0.0.1'));
         RateLimiter::clear('fleet-login-ip:'.hash('sha256', '127.0.0.1'));
+        RateLimiter::clear('fleet-login-account:'.hash('sha256', 'conta-valida'));
     }
 
     private function seedLoginUser(): void

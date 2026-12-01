@@ -29,7 +29,6 @@ class AdminController extends Controller
         abort_if(RateLimiter::tooManyAttempts($chave, 5), 429);
         RateLimiter::hit($chave, 60);
         $codigo = $fluxo->issueTemporaryCredential($registro, $requisicao->validated());
-        RateLimiter::clear($chave);
 
         return $this->showCredential($registro, $codigo, 'Código temporário emitido. O usuário deverá definir uma nova senha.');
     }

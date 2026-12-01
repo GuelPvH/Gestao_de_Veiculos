@@ -37,9 +37,9 @@ class ConfigurationController extends Controller
             ->first(['a.chave_armazenamento', 'a.tipo_mime', 'a.nome_original']);
         abort_unless($logo !== null && in_array($logo->tipo_mime, ['image/png', 'image/jpeg'], true), 404);
         $chave = Value::string($logo->chave_armazenamento);
-        abort_unless(str_starts_with($chave, 'anexos/') && Storage::disk('local')->exists($chave), 404);
+        abort_unless(str_starts_with($chave, 'anexos/') && Storage::disk(PrivateFileService::diskName())->exists($chave), 404);
 
-        return Storage::disk('local')->response($chave, Value::nullableString($logo->nome_original), [
+        return Storage::disk(PrivateFileService::diskName())->response($chave, Value::nullableString($logo->nome_original), [
             'Content-Type' => Value::string($logo->tipo_mime),
             'Cache-Control' => 'private, max-age=3600',
         ]);
@@ -127,7 +127,7 @@ class ConfigurationController extends Controller
         }
         if ($alterado && $logoAnteriorId !== null && $logoAnteriorId !== $novoLogoAplicado) {
             try {
-                $arquivos->discardUnlinked($logoAnteriorId);
+                $arquivos->discardUnlinked($logoAnteriorId, false);
             } catch (Throwable $erro) {
                 report($erro);
             }

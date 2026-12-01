@@ -3,10 +3,6 @@
 @import '@fontsource/inter/latin-500.css';
 @import '@fontsource/inter/latin-600.css';
 @import '@fontsource/inter/latin-700.css';
-@import '@fontsource/inter/latin-ext-400.css';
-@import '@fontsource/inter/latin-ext-500.css';
-@import '@fontsource/inter/latin-ext-600.css';
-@import '@fontsource/inter/latin-ext-700.css';
 @import './theme.css';
 @import './frota-motion.css';
 [data-bs-theme='dark'] img.fleet-icon {
@@ -541,7 +537,7 @@ h2 {
     margin: auto 0;
     max-width: 460px;
 }
-.auth-hero-message h2 {
+.auth-hero-message .auth-hero-headline {
     font-size: 2.25rem;
     line-height: 1.4;
     font-weight: 700;
@@ -777,7 +773,7 @@ h2 {
     .auth-right {
         padding: 40px;
     }
-    .auth-hero-message h2 {
+    .auth-hero-message .auth-hero-headline {
         font-size: 2rem;
     }
 }
@@ -819,7 +815,7 @@ h2 {
     .auth-hero-message {
         margin: 12px 0 0;
     }
-    .auth-hero-message h2 {
+    .auth-hero-message .auth-hero-headline {
         font-size: 2rem;
         margin: 16px 0;
     }

@@ -27,7 +27,7 @@ class TrackerWorkflow
 
     public function canManage(): bool
     {
-        return $this->acesso->level('frota', 'gerenciar') > 0 || $this->acesso->can('configuracoes', 'gerenciar');
+        return $this->acesso->level('frota', 'gerenciar') >= 2 || $this->acesso->can('configuracoes', 'gerenciar');
     }
 
     /** @return Collection<int, stdClass> */
@@ -54,11 +54,15 @@ class TrackerWorkflow
             });
         }
         $nivelUnidade = max($this->acesso->level('rastreamento'), $this->acesso->level('frota', 'gerenciar'));
-        if (! $this->acesso->can('configuracoes', 'gerenciar') && $nivelUnidade === 2) {
-            $unidade = Value::integer($this->acesso->requireLink()->unidade_id);
-            $consulta->where(function (Builder $q) use ($unidade): void {
-                $q->whereNull('v.unidade_id')->orWhere('v.unidade_id', $unidade);
-            });
+        if (! $this->acesso->can('configuracoes', 'gerenciar')) {
+            if ($nivelUnidade === 2) {
+                $unidade = Value::integer($this->acesso->requireLink()->unidade_id);
+                $consulta->where(function (Builder $q) use ($unidade): void {
+                    $q->whereNull('v.unidade_id')->orWhere('v.unidade_id', $unidade);
+                });
+            } elseif ($nivelUnidade < 2) {
+                $consulta->whereRaw('1=0');
+            }
         }
 
         return $consulta->orderByDesc('r.ativo')->orderBy('r.provedor')->orderBy('r.identificador_externo')->limit(200)->get();
@@ -76,8 +80,14 @@ class TrackerWorkflow
             })
             ->where('v.situacao_cadastro', 'ativo')
             ->whereNull('vr.id');
-        if (! $this->acesso->can('configuracoes', 'gerenciar') && $this->acesso->level('frota', 'gerenciar') === 2) {
-            $consulta->where('v.unidade_id', Value::integer($this->acesso->requireLink()->unidade_id));
+        if (! $this->acesso->can('configuracoes', 'gerenciar')) {
+            $nivelFrota = $this->acesso->level('frota', 'gerenciar');
+            if ($nivelFrota < 2) {
+                return [];
+            }
+            if ($nivelFrota === 2) {
+                $consulta->where('v.unidade_id', Value::integer($this->acesso->requireLink()->unidade_id));
+            }
         }
 
         return $consulta->orderBy('v.nome')->limit(200)
@@ -119,12 +129,21 @@ class TrackerWorkflow
         DB::transaction(function () use ($id, $dados): void {
             $atual = DB::table('rastreadores')->where('id', $id)->lockForUpdate()->first();
             abort_unless($atual !== null, 404);
+            $instalacao = DB::table('veiculo_rastreadores as vr')
+                ->join('veiculos as v', 'v.id', '=', 'vr.veiculo_id')
+                ->where('vr.rastreador_id', $id)
+                ->whereNull('vr.removido_em')
+                ->first(['v.unidade_id']);
+            $unidadeId = $instalacao !== null ? Value::integer($instalacao->unidade_id) : null;
+            if ($unidadeId !== null && ! $this->acesso->can('configuracoes', 'gerenciar')) {
+                abort_unless($this->acesso->can('frota', 'gerenciar', null, $unidadeId), 403);
+            }
             $provedor = trim(Value::string($dados['provedor']));
             $identificador = trim(Value::string($dados['identificador_externo']));
             if (DB::table('rastreadores')->where('provedor', $provedor)->where('identificador_externo', $identificador)->where('id', '<>', $id)->exists()) {
                 throw ValidationException::withMessages(['identificador_externo' => 'Já existe outro rastreador com este identificador para o provedor informado.']);
             }
-            $this->requireManagePermission();
+            $this->requireManagePermission($unidadeId);
             DB::table('rastreadores')->where('id', $id)->update([
                 'provedor' => $provedor,
                 'identificador_externo' => $identificador,
@@ -279,12 +298,15 @@ class TrackerWorkflow
                 ->join('solicitacoes as s', 's.id', '=', 'r.solicitacao_id')
                 ->where('t.id', $viagemId)
                 ->where('t.veiculo_id', $veiculoId)
-                ->first(['t.id', 't.situacao', 's.solicitante_id', 's.unidade_id']);
+                ->first(['t.id', 't.situacao', 't.motorista_id', 't.saida_real', 't.retorno_real', 's.solicitante_id', 's.unidade_id']);
             if ($viagem === null || ! in_array($viagem->situacao, ['em_andamento', 'concluida'], true)) {
                 throw ValidationException::withMessages(['viagem_id' => 'Selecione uma viagem em andamento ou concluída deste veículo.']);
             }
             $unidadeId = Value::integer($viagem->unidade_id);
             $donoId = Value::integer($viagem->solicitante_id);
+            if ($viagem->motorista_id !== null && Value::integer($viagem->motorista_id) === Value::integer($this->acesso->requireLink()->usuario_id)) {
+                $donoId = Value::integer($viagem->motorista_id);
+            }
             abort_unless(
                 $this->acesso->can('rastreamento', 'ver_localizacao', $donoId, $unidadeId)
                 && ($this->acesso->can('frota', 'gerenciar', null, $unidadeId) || $this->acesso->can('viagens', 'registrar_ocorrencia', $donoId, $unidadeId)),
@@ -293,6 +315,10 @@ class TrackerWorkflow
             $ocorridoEm = CarbonImmutable::parse(Value::string($dados['ocorrido_em']), config('fleet.timezone'))->utc();
             if ($ocorridoEm->greaterThan(CarbonImmutable::now('UTC'))) {
                 throw ValidationException::withMessages(['ocorrido_em' => 'Informe uma data e hora que já ocorreram.']);
+            }
+            if (($viagem->saida_real !== null && $ocorridoEm->lessThan(CarbonImmutable::parse(Value::date($viagem->saida_real), 'UTC')))
+                || ($viagem->retorno_real !== null && $ocorridoEm->greaterThan(CarbonImmutable::parse(Value::date($viagem->retorno_real), 'UTC')))) {
+                throw ValidationException::withMessages(['ocorrido_em' => 'A data e hora devem estar dentro do período registrado da viagem.']);
             }
             $vinculoId = Value::integer($this->acesso->requireLink()->vinculo_id);
             $this->procedimentos->call('sp_exigir_permissao', [$vinculoId, 'rastreamento', 'ver_localizacao', $donoId, $unidadeId]);

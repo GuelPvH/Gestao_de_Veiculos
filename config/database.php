@@ -3,6 +3,7 @@
 use App\Database\PersistentMySqlConnector;
 use Illuminate\Support\Str;
 
+$isVercel = (string) env('VERCEL') === '1' || (string) env('VERCEL_ENV') !== '';
 $persistent = filter_var(env('DB_PERSISTENT', false), FILTER_VALIDATE_BOOL);
 $mysqlSession = [
     'charset' => env('DB_CHARSET', 'utf8mb4'),
@@ -14,7 +15,7 @@ $mysqlOptions = [];
 if (extension_loaded('pdo_mysql')) {
     $mysqlOptions = [
         PDO::ATTR_PERSISTENT => $persistent,
-        PDO::ATTR_EMULATE_PREPARES => filter_var(env('DB_EMULATE_PREPARES', false), FILTER_VALIDATE_BOOL),
+        PDO::ATTR_EMULATE_PREPARES => filter_var(env('DB_EMULATE_PREPARES', $isVercel), FILTER_VALIDATE_BOOL),
         PDO::ATTR_TIMEOUT => max(1, (int) env('DB_CONNECT_TIMEOUT', 5)),
     ];
     if ($ca = env('MYSQL_ATTR_SSL_CA')) {

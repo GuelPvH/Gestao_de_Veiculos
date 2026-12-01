@@ -14,6 +14,7 @@ return [
     */
 
     'default' => env('FILESYSTEM_DISK', 'local'),
+    'private_disk' => env('FLEET_PRIVATE_DISK', 'local'),
 
     /*
     |--------------------------------------------------------------------------

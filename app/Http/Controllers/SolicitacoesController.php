@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\SolicitacaoActionRequest;
 use App\Http\Requests\SolicitacaoDraftRequest;
+use App\Services\Files\PrivateFileService;
 use App\Services\Requests\RequestReadRepository;
 use App\Services\Requests\RequestWorkflow;
 use App\Support\Value;
@@ -161,7 +162,12 @@ class SolicitacoesController extends Controller
     public function download(int $registro, int $anexo): StreamedResponse
     {
         $arquivo = $this->model->attachment($registro, $anexo);
+        $chave = Value::string($arquivo->chave_armazenamento);
+        abort_unless(str_starts_with($chave, 'anexos/') && Storage::disk(PrivateFileService::diskName())->exists($chave), 404);
 
-        return Storage::disk('local')->download(Value::string($arquivo->chave_armazenamento), Value::nullableString($arquivo->nome_original));
+        return Storage::disk(PrivateFileService::diskName())->download($chave, Value::nullableString($arquivo->nome_original), [
+            'Content-Type' => 'application/octet-stream',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 }

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\FinanceActionRequest;
 use App\Services\Authorization\AccessContext;
+use App\Services\Files\PrivateFileService;
 use App\Services\Finance\FinanceQueryService;
 use App\Services\Finance\FinanceService;
 use App\Services\Read\FleetReadRepository;
@@ -137,9 +138,10 @@ class FinanceController extends Controller
 
     private function stream(\stdClass $file): StreamedResponse
     {
-        abort_unless(Storage::disk('local')->exists(Value::string($file->chave_armazenamento)), 404);
+        $chave = Value::string($file->chave_armazenamento);
+        abort_unless(str_starts_with($chave, 'anexos/') && Storage::disk(PrivateFileService::diskName())->exists($chave), 404);
 
-        return Storage::disk('local')->download(Value::string($file->chave_armazenamento), Value::nullableString($file->nome_original), [
+        return Storage::disk(PrivateFileService::diskName())->download($chave, Value::nullableString($file->nome_original), [
             'Content-Type' => Value::string($file->tipo_mime),
             'X-Content-Type-Options' => 'nosniff',
         ]);
