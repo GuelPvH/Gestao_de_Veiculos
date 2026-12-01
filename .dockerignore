@@ -35,3 +35,17 @@ phpstan.neon
 .phpunit*
 bootstrap/cache
 storage
+docs
+scripts
+.vercel
+HANDOFF-OTIMIZACAO.md
+*.swp
+docker-compose*.yml
+compose.local.yml
+lefthook.yml
+.prettierrc.json
+.prettierignore
+.hadolint.yaml
+pint.json
+boost.json
+Dockerfile

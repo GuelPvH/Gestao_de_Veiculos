@@ -52,7 +52,7 @@ return [
     |
     */
 
-    'url' => env('APP_URL', 'http://localhost'),
+    'url' => env('APP_URL', ($vercelUrl = env('VERCEL_URL')) ? 'https://'.$vercelUrl : 'http://localhost'),
 
     /*
     |--------------------------------------------------------------------------

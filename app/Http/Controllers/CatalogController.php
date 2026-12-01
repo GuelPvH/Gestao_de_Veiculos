@@ -26,9 +26,10 @@ class CatalogController extends Controller
         abort_unless($this->fluxo->canView($tipo), 403);
         /** @var array<string, mixed> $filtros */
         $filtros = $requisicao->validate(['q' => ['nullable', 'string', 'max:150']]);
-        $itens = $this->fluxo->items($tipo, Value::nullableString($filtros['q'] ?? null));
+        $busca = Value::nullableString($filtros['q'] ?? null);
+        $itens = $this->fluxo->items($tipo, $busca);
         $unidadesOpcoes = $tipo === 'unidades'
-            ? $this->fluxo->items('unidades')->pluck('nome', 'id')->all()
+            ? ($busca !== null && trim($busca) !== '' ? $this->fluxo->items('unidades') : $itens)->pluck('nome', 'id')->all()
             : [];
 
         return view('catalogs.section', [

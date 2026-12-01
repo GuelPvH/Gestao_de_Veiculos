@@ -44,6 +44,7 @@ return [
         'secret_key' => $turnstileSecretKey,
         'verify_url' => env('TURNSTILE_VERIFY_URL', 'https://challenges.cloudflare.com/turnstile/v0/siteverify'),
         'timeout' => (int) env('TURNSTILE_TIMEOUT', 5),
+        'expected_hostname' => env('TURNSTILE_EXPECTED_HOSTNAME'),
         'enabled' => $turnstileEnabled === null || $turnstileEnabled === ''
             ? (is_string($turnstileSiteKey) && trim($turnstileSiteKey) !== '' && is_string($turnstileSecretKey) && trim($turnstileSecretKey) !== '')
             : filter_var($turnstileEnabled, FILTER_VALIDATE_BOOL),

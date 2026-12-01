@@ -1,10 +1,12 @@
+import Dropdown from 'bootstrap/js/dist/dropdown';
 import Offcanvas from 'bootstrap/js/dist/offcanvas';
 
 const mainSelector = '.app-shell #main-content';
 const sessionSelector = '[data-session-status]';
 const pageAssets = 'script, link[rel="stylesheet"], link[rel="modulepreload"]';
 const needsFullPage = 'script, .leaflet-container';
-const fileRoute = /\/(?:(?:anexos|documentos|comprovantes)\/\d+|comprovante|arquivo)\/?$/;
+const fileRoute = /\/(?:(?:anexos|documentos|comprovantes)\/\d+|comprovante|arquivo|cnh)\/?$/;
+const fullPageRoute = /^\/(?:monitoramento(?:\/\d+)?|historico-trajetos|solicitacoes\/novo|agenda\/reservas\/\d+)\/?$/;
 
 export function initNavigation(initPage, isDirty, disposePage) {
     const panel = document.querySelector(sessionSelector);
@@ -42,6 +44,7 @@ export function initNavigation(initPage, isDirty, disposePage) {
             !url.hash &&
             !link.getAttribute('href').startsWith('#') &&
             !fileRoute.test(url.pathname) &&
+            !fullPageRoute.test(url.pathname) &&
             url.href !== location.href
         )
             return url;
@@ -80,6 +83,7 @@ export function initNavigation(initPage, isDirty, disposePage) {
 
     document.addEventListener('pointerdown', (event) => {
         stopPrefetch();
+        if (event.pointerType !== 'mouse') return;
         const url = destination(event);
         if (!url || pending || !event.isPrimary) return;
         const preload = request(url);
@@ -153,6 +157,9 @@ export function initNavigation(initPage, isDirty, disposePage) {
             offcanvas.addEventListener('hidden.bs.offcanvas', focusMain, { once: true });
             Offcanvas.getInstance(offcanvas)?.hide();
         }
+        document.querySelectorAll('.app-header [data-bs-toggle="dropdown"].show').forEach((toggle) => {
+            Dropdown.getInstance(toggle)?.hide();
+        });
         const nextLinks = html.querySelectorAll('.fleet-sidebar nav a');
         document.querySelectorAll('.fleet-sidebar nav a').forEach((link, index) => {
             const active = nextLinks[index].hasAttribute('aria-current');

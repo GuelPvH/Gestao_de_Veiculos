@@ -96,11 +96,18 @@ class FinanceService
 
     private function vehicle(string $plate): stdClass
     {
-        $plate = strtoupper(Value::string(preg_replace('/[\s-]+/', '', $plate)));
+        $candidates = FinanceQueryService::plateCandidates($plate);
         $vehicle = DB::table('veiculos')
-            ->whereRaw("REPLACE(REPLACE(UPPER(placa), ' ', ''), '-', '') = ?", [$plate])
+            ->whereIn('placa', $candidates)
             ->where('situacao_cadastro', 'ativo')
             ->lockForUpdate()->first(['id', 'placa', 'unidade_id', 'criado_por']);
+        if ($vehicle === null) {
+            $normalized = FinanceQueryService::normalizePlate($plate);
+            $vehicle = DB::table('veiculos')
+                ->whereRaw("REPLACE(REPLACE(UPPER(placa), ' ', ''), '-', '') = ?", [$normalized])
+                ->where('situacao_cadastro', 'ativo')
+                ->lockForUpdate()->first(['id', 'placa', 'unidade_id', 'criado_por']);
+        }
         if ($vehicle === null) {
             throw ValidationException::withMessages(['veiculo' => 'Veículo ativo não encontrado.']);
         }

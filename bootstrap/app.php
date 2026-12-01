@@ -23,19 +23,6 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->trimStrings(except: ['senha', 'senha_atual', 'nova_senha', 'nova_senha_confirmation', 'senha_temporaria', 'senha_temporaria_confirmation']);
-        $proxies = array_values(array_filter(array_map('trim', explode(',', (string) env('FLEET_TRUSTED_PROXIES', '')))));
-        if ($proxies === [] && (filter_var(env('VERCEL', false), FILTER_VALIDATE_BOOL) || (string) env('VERCEL_ENV', '') !== '')) {
-            $proxies = ['*'];
-        }
-        if ($proxies !== []) {
-            $middleware->trustProxies(
-                at: in_array('*', $proxies, true) ? '*' : $proxies,
-                headers: Request::HEADER_X_FORWARDED_FOR
-                    | Request::HEADER_X_FORWARDED_HOST
-                    | Request::HEADER_X_FORWARDED_PORT
-                    | Request::HEADER_X_FORWARDED_PROTO,
-            );
-        }
         $middleware->alias([
             'fleet.session' => ValidateFleetSession::class,
             'fleet.profile' => RequireProfile::class,
@@ -84,11 +71,14 @@ return Application::configure(basePath: dirname(__DIR__))
                 'operation' => app()->runningInConsole() ? 'console' : (request()->route()?->getName() ?? 'http'),
                 'category' => $error instanceof QueryException ? 'query' : 'connection',
                 'code' => preg_match('/^[A-Z0-9]{1,10}$/', (string) $error->getCode()) ? (string) $error->getCode() : 'DATABASE_ERROR',
+                'driver_code' => is_array($error->errorInfo) && isset($error->errorInfo[1]) && is_numeric($error->errorInfo[1]) ? (int) $error->errorInfo[1] : null,
             ]);
         })->stop();
         $exceptions->respond(function (Response $resposta) {
             $resposta->headers->set('Cache-Control', 'private, no-store, max-age=0');
             $resposta->headers->set('Referrer-Policy', 'no-referrer');
+            $resposta->headers->set('X-Content-Type-Options', 'nosniff');
+            $resposta->headers->set('X-Frame-Options', 'SAMEORIGIN');
 
             return $resposta;
         });

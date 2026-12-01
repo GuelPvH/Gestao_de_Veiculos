@@ -81,12 +81,18 @@ class CatalogWorkflow
     public function summary(): array
     {
         abort_unless($this->acesso->can('configuracoes'), 403);
+        $uniao = null;
+        foreach (self::SECTIONS as $chave => $meta) {
+            $sub = DB::table($meta['table'])->selectRaw('? as secao, COUNT(*) as total', [$chave]);
+            $uniao = $uniao === null ? $sub : $uniao->unionAll($sub);
+        }
+        $totais = DB::query()->fromSub($uniao, 'resumo')->pluck('total', 'secao');
         $resumo = [];
         foreach (self::SECTIONS as $chave => $meta) {
             $resumo[$chave] = [
                 'title' => $meta['title'],
                 'description' => $meta['description'],
-                'total' => DB::table($meta['table'])->count(),
+                'total' => Value::integer($totais->get($chave, 0)),
             ];
         }
 

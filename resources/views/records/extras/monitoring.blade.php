@@ -117,6 +117,7 @@
                 <div class="row">
                     <div class="col-md-4">
                         <x-forms.field
+                            id="gps-capturado_em"
                             nome="capturado_em"
                             rotulo="Data e hora da captura"
                             tipo="datetime-local"
@@ -125,6 +126,7 @@
                     </div>
                     <div class="col-md-4">
                         <x-forms.field
+                            id="gps-latitude"
                             nome="latitude"
                             rotulo="Latitude"
                             tipo="number"
@@ -136,6 +138,7 @@
                     </div>
                     <div class="col-md-4">
                         <x-forms.field
+                            id="gps-longitude"
                             nome="longitude"
                             rotulo="Longitude"
                             tipo="number"
@@ -149,6 +152,7 @@
                 <div class="row">
                     <div class="col-md-4">
                         <x-forms.field
+                            id="gps-velocidade_kmh"
                             nome="velocidade_kmh"
                             rotulo="Velocidade (km/h)"
                             tipo="number"
@@ -159,6 +163,7 @@
                     </div>
                     <div class="col-md-4">
                         <x-forms.field
+                            id="gps-ignicao"
                             nome="ignicao"
                             rotulo="Ignição"
                             tipo="select"
@@ -168,6 +173,7 @@
                     </div>
                     <div class="col-md-4">
                         <x-forms.field
+                            id="gps-viagem_id"
                             nome="viagem_id"
                             rotulo="Viagem vinculada (opcional)"
                             tipo="select"
@@ -188,6 +194,7 @@
                 <div class="row">
                     <div class="col-md-4">
                         <x-forms.field
+                            id="manual-viagem_id"
                             nome="viagem_id"
                             rotulo="Viagem"
                             tipo="select"
@@ -197,6 +204,7 @@
                     </div>
                     <div class="col-md-4">
                         <x-forms.field
+                            id="manual-ocorrido_em"
                             nome="ocorrido_em"
                             rotulo="Data e hora"
                             tipo="datetime-local"
@@ -205,6 +213,7 @@
                     </div>
                     <div class="col-md-2">
                         <x-forms.field
+                            id="manual-latitude"
                             nome="latitude"
                             rotulo="Latitude"
                             tipo="number"
@@ -216,6 +225,7 @@
                     </div>
                     <div class="col-md-2">
                         <x-forms.field
+                            id="manual-longitude"
                             nome="longitude"
                             rotulo="Longitude"
                             tipo="number"
@@ -227,6 +237,7 @@
                     </div>
                 </div>
                 <x-forms.field
+                    id="manual-descricao"
                     nome="descricao"
                     rotulo="Descrição / Referência"
                     tipo="textarea"

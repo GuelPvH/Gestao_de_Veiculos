@@ -169,18 +169,30 @@ class AdminWorkflow
         abort_unless(DB::table('perfis')->where('id', Value::integer($dados['perfil_id']))->where('ativo', 1)->exists(), 422);
         abort_unless(DB::table('unidades')->where('id', $unidade)->where('ativa', 1)->exists(), 422);
         abort_unless(mb_strlen(trim(Value::string($dados['justificativa'] ?? ''))) >= 5, 422);
-        $grantLevel = Value::integer(DB::table('vw_permissoes_efetivas')->where('vinculo_id', $this->linkId())
-            ->where('modulo_codigo', 'usuarios')->where('acao_codigo', 'delegar')->max('nivel_alcance'));
+        $permissoesAtor = DB::table('vw_permissoes_efetivas')
+            ->where('vinculo_id', $this->linkId())
+            ->get(['modulo_codigo', 'acao_codigo', 'nivel_alcance', 'delegavel']);
+        $grantLevel = 0;
+        /** @var array<string, int> $delegaveis */
+        $delegaveis = [];
+        foreach ($permissoesAtor as $item) {
+            $nivelItem = Value::integer($item->nivel_alcance);
+            $chavePermissao = Value::string($item->modulo_codigo).'|'.Value::string($item->acao_codigo);
+            if ($chavePermissao === 'usuarios|delegar') {
+                $grantLevel = max($grantLevel, $nivelItem);
+            }
+            if (Value::integer($item->delegavel) === 1) {
+                $delegaveis[$chavePermissao] = max($delegaveis[$chavePermissao] ?? 0, $nivelItem);
+            }
+        }
         if (! $this->hasAgencyGovernance()) {
             foreach (DB::table('perfil_permissoes as pp')->join('permissoes as p', 'p.id', '=', 'pp.permissao_id')
                 ->where('pp.perfil_id', Value::integer($dados['perfil_id']))->get(['p.modulo_codigo', 'p.acao_codigo', 'p.alcance']) as $permission) {
                 $level = match ($permission->alcance) {
                     'proprios' => 1, 'unidade' => 2, default => 3
                 };
-                $canDelegate = DB::table('vw_permissoes_efetivas')->where('vinculo_id', $this->linkId())
-                    ->where('modulo_codigo', $permission->modulo_codigo)->where('acao_codigo', $permission->acao_codigo)
-                    ->where('delegavel', 1)->where('nivel_alcance', '>=', $level)->exists();
-                abort_unless($canDelegate && $level <= $grantLevel, 403);
+                $chavePermissao = Value::string($permission->modulo_codigo).'|'.Value::string($permission->acao_codigo);
+                abort_unless(($delegaveis[$chavePermissao] ?? 0) >= $level && $level <= $grantLevel, 403);
             }
         }
         $inicio = CarbonImmutable::parse(Value::date($dados['vigente_desde']), config('fleet.timezone'))->utc();
@@ -293,11 +305,17 @@ class AdminWorkflow
                 'descricao' => $origem->descricao, 'perfil_origem_id' => $id, 'criado_por' => $ator,
                 'criado_em' => now('UTC'), 'atualizado_em' => now('UTC'),
             ]);
+            $linhas = [];
             foreach ($permissoesOrigem as $permissao) {
-                DB::table('perfil_permissoes')->insert([
-                    'perfil_id' => $novoId, 'permissao_id' => Value::integer($permissao->permissao_id),
-                    'delegavel' => Value::integer($permissao->delegavel), 'concedido_por' => $ator,
-                ]);
+                $linhas[] = [
+                    'perfil_id' => $novoId,
+                    'permissao_id' => Value::integer($permissao->permissao_id),
+                    'delegavel' => Value::integer($permissao->delegavel),
+                    'concedido_por' => $ator,
+                ];
+            }
+            if ($linhas !== []) {
+                DB::table('perfil_permissoes')->insert($linhas);
             }
             $this->audit('perfil_duplicado', 'perfis', $novoId, trim(Value::string($dados['justificativa'])));
 

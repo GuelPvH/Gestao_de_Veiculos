@@ -19,7 +19,7 @@ class TurnstileVerifier
         return trim(Value::string(config('services.turnstile.site_key', '')));
     }
 
-    public function verify(?string $token, ?string $ip = null): bool
+    public function verify(?string $token, ?string $ip = null, ?string $expectedHost = null): bool
     {
         if (! $this->isEnabled()) {
             return true;
@@ -43,7 +43,7 @@ class TurnstileVerifier
         }
 
         try {
-            $response = Http::asForm()->acceptJson()->timeout($timeout)->post($url, $payload);
+            $response = Http::asForm()->acceptJson()->connectTimeout(min(3, $timeout))->timeout($timeout)->post($url, $payload);
         } catch (Throwable) {
             Log::warning('security.turnstile_unavailable', ['status' => 'exception']);
 
@@ -56,6 +56,23 @@ class TurnstileVerifier
             return false;
         }
 
-        return $response->json('success') === true;
+        if ($response->json('success') !== true) {
+            return false;
+        }
+
+        $responseHost = $response->json('hostname');
+        if (is_string($responseHost) && trim($responseHost) !== '') {
+            $configuredHost = config('services.turnstile.expected_hostname');
+            $targetHost = is_string($configuredHost) && trim($configuredHost) !== ''
+                ? trim($configuredHost)
+                : trim((string) $expectedHost);
+            if ($targetHost !== '' && strcasecmp(trim($responseHost), $targetHost) !== 0) {
+                Log::warning('security.turnstile_hostname_mismatch', ['expected' => $targetHost]);
+
+                return false;
+            }
+        }
+
+        return true;
     }
 }

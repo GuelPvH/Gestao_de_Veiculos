@@ -44,7 +44,13 @@
                 <li><a class="dropdown-item" href="{{ route('profiles.index') }}">Trocar perfil</a></li>
                 <li><hr class="dropdown-divider" /></li>
                 <li>
-                    <form action="{{ route('logout') }}" method="post" data-loading-form data-profile-switch>
+                    <form
+                        action="{{ route('logout') }}"
+                        method="post"
+                        data-loading-form
+                        data-profile-switch
+                        data-session-logout
+                    >
                         @csrf
                         <button class="dropdown-item" type="submit">Sair da conta</button>
                     </form>

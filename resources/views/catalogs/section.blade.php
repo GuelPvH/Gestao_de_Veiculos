@@ -318,6 +318,7 @@
                                                     value="{{ $item->codigo }}"
                                                     class="form-control form-control-sm"
                                                     style="width: 90px"
+                                                    aria-label="Código"
                                                     required
                                                 />
                                                 <input
@@ -326,6 +327,7 @@
                                                     value="{{ $item->nome }}"
                                                     class="form-control form-control-sm"
                                                     style="width: 180px"
+                                                    aria-label="Nome da unidade"
                                                     required
                                                 />
                                                 <select
@@ -363,6 +365,7 @@
                                                     class="form-control form-control-sm"
                                                     style="width: 120px"
                                                     placeholder="Cidade"
+                                                    aria-label="Cidade"
                                                 />
                                                 <input
                                                     type="text"
@@ -372,11 +375,13 @@
                                                     style="width: 55px"
                                                     maxlength="2"
                                                     placeholder="UF"
+                                                    aria-label="UF"
                                                 />
                                                 <select
                                                     name="ativa"
                                                     class="form-select form-select-sm"
                                                     style="width: 100px"
+                                                    aria-label="Situação"
                                                 >
                                                     <option value="1" @selected ($estaAtivo)>Ativa</option>
                                                     <option value="0" @selected (! $estaAtivo)>Inativa</option>
@@ -388,12 +393,14 @@
                                                     value="{{ $item->nome }}"
                                                     class="form-control form-control-sm"
                                                     style="width: 160px"
+                                                    aria-label="Nome da categoria"
                                                     required
                                                 />
                                                 <select
                                                     name="categoria_cnh_requerida"
                                                     class="form-select form-select-sm"
                                                     style="width: 75px"
+                                                    aria-label="CNH requerida"
                                                 >
                                                     @foreach (['A', 'B', 'C', 'D', 'E'] as $cat)
                                                         <option
@@ -408,6 +415,7 @@
                                                     name="ativa"
                                                     class="form-select form-select-sm"
                                                     style="width: 100px"
+                                                    aria-label="Situação"
                                                 >
                                                     <option value="1" @selected ($estaAtivo)>Ativa</option>
                                                     <option value="0" @selected (! $estaAtivo)>Inativa</option>
@@ -419,6 +427,7 @@
                                                     value="{{ $item->codigo }}"
                                                     class="form-control form-control-sm"
                                                     style="width: 120px"
+                                                    aria-label="Código"
                                                     required
                                                 />
                                                 <input
@@ -427,12 +436,14 @@
                                                     value="{{ $item->nome }}"
                                                     class="form-control form-control-sm"
                                                     style="width: 160px"
+                                                    aria-label="Nome da categoria"
                                                     required
                                                 />
                                                 <select
                                                     name="ativa"
                                                     class="form-select form-select-sm"
                                                     style="width: 100px"
+                                                    aria-label="Situação"
                                                 >
                                                     <option value="1" @selected ($estaAtivo)>Ativa</option>
                                                     <option value="0" @selected (! $estaAtivo)>Inativa</option>
@@ -444,12 +455,14 @@
                                                     value="{{ $item->nome }}"
                                                     class="form-control form-control-sm"
                                                     style="width: 200px"
+                                                    aria-label="Nome da categoria"
                                                     required
                                                 />
                                                 <select
                                                     name="ativa"
                                                     class="form-select form-select-sm"
                                                     style="width: 100px"
+                                                    aria-label="Situação"
                                                 >
                                                     <option value="1" @selected ($estaAtivo)>Ativa</option>
                                                     <option value="0" @selected (! $estaAtivo)>Inativa</option>
@@ -461,6 +474,7 @@
                                                     value="{{ $item->codigo }}"
                                                     class="form-control form-control-sm"
                                                     style="width: 110px"
+                                                    aria-label="Código"
                                                     required
                                                 />
                                                 <input
@@ -469,6 +483,7 @@
                                                     value="{{ $item->descricao }}"
                                                     class="form-control form-control-sm"
                                                     style="width: 170px"
+                                                    aria-label="Descrição"
                                                     required
                                                 />
                                                 <input
@@ -479,12 +494,14 @@
                                                     style="width: 75px"
                                                     min="0"
                                                     max="65535"
+                                                    aria-label="Ordem"
                                                     required
                                                 />
                                                 <select
                                                     name="obrigatorio"
                                                     class="form-select form-select-sm"
                                                     style="width: 110px"
+                                                    aria-label="Obrigatoriedade"
                                                 >
                                                     <option value="1" @selected ((bool) $item->obrigatorio)>
                                                         Obrigatório
@@ -497,6 +514,7 @@
                                                     name="ativo"
                                                     class="form-select form-select-sm"
                                                     style="width: 95px"
+                                                    aria-label="Situação"
                                                 >
                                                     <option value="1" @selected ($estaAtivo)>Ativo</option>
                                                     <option value="0" @selected (! $estaAtivo)>Inativo</option>
@@ -508,6 +526,7 @@
                                                     value="{{ $item->nome }}"
                                                     class="form-control form-control-sm"
                                                     style="width: 160px"
+                                                    aria-label="Nome do fornecedor"
                                                     required
                                                 />
                                                 <input
@@ -517,6 +536,7 @@
                                                     class="form-control form-control-sm"
                                                     style="width: 130px"
                                                     placeholder="CPF/CNPJ"
+                                                    aria-label="CPF ou CNPJ"
                                                 />
                                                 <input
                                                     type="email"
@@ -525,6 +545,7 @@
                                                     class="form-control form-control-sm"
                                                     style="width: 150px"
                                                     placeholder="E-mail"
+                                                    aria-label="E-mail"
                                                 />
                                                 <input
                                                     type="text"
@@ -533,11 +554,13 @@
                                                     class="form-control form-control-sm"
                                                     style="width: 120px"
                                                     placeholder="Telefone"
+                                                    aria-label="Telefone"
                                                 />
                                                 <select
                                                     name="ativo"
                                                     class="form-select form-select-sm"
                                                     style="width: 95px"
+                                                    aria-label="Situação"
                                                 >
                                                     <option value="1" @selected ($estaAtivo)>Ativo</option>
                                                     <option value="0" @selected (! $estaAtivo)>Inativo</option>

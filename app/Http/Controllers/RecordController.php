@@ -6,7 +6,6 @@ use App\Services\Admin\TechnicalRouteCatalog;
 use App\Services\Authorization\AccessContext;
 use App\Services\Finance\FinanceQueryService;
 use App\Services\Finance\FinanceService;
-use App\Services\Fines\FineWorkflow;
 use App\Services\Read\AdminReadRepository;
 use App\Services\Read\FleetReadRepository;
 use App\Services\Read\OperationalReadRepository;
@@ -71,61 +70,12 @@ class RecordController extends Controller
         $comprovantes = collect();
         $conferencias = collect();
         $podeBaixarComprovante = false;
-        if ($codigo === 'fines') {
-            $dados = $this->leituras->record('fines', $registro);
-            $valorPermitido = $this->acesso->can('multas', 'ver_valores', $dados->__owner !== null ? Value::integer($dados->__owner) : null, Value::integer($dados->__unit));
-            $podeBaixarComprovante = $valorPermitido;
-            $eventosSub = DB::query()->fromSub(
-                DB::table('multa_eventos')->where('multa_id', $registro)->orderByDesc('id')->limit(40)
-                    ->selectRaw("'event' as kind, id as ord, tipo as a, criado_em as b, motivo as c, NULL as d"),
-                'evt',
-            );
-            $anexosSub = DB::query()->fromSub(
-                DB::table('anexos as a')->join('arquivos as f', 'f.id', '=', 'a.arquivo_id')
-                    ->where('a.multa_id', $registro)->orderByDesc('a.id')->limit(40)
-                    ->selectRaw("'attachment' as kind, a.id as ord, f.nome_original as a, f.situacao as b, NULL as c, NULL as d"),
-                'att',
-            );
-            $comprovantesSub = DB::query()->fromSub(
-                DB::table('multa_comprovantes as c')->join('arquivos as f', 'f.id', '=', 'c.arquivo_id')
-                    ->where('c.multa_id', $registro)->orderByDesc('c.numero')->limit(40)
-                    ->selectRaw("'proof' as kind, c.id as ord, c.numero as a, c.enviado_em as b, f.nome_original as c, ".($valorPermitido ? 'c.valor_declarado' : 'NULL').' as d'),
-                'prf',
-            );
-            $conferenciasSub = DB::query()->fromSub(
-                DB::table('multa_conferencias')->where('multa_id', $registro)->orderByDesc('id')->limit(40)
-                    ->selectRaw("'review' as kind, id as ord, resultado as a, motivo as b, conferido_em as c, NULL as d"),
-                'rev',
-            );
-            $linhas = $eventosSub->unionAll($anexosSub)->unionAll($comprovantesSub)->unionAll($conferenciasSub)->get();
-            $detalhes = [
-                'registro' => $dados,
-                'eventos' => $this->leituras->mapHistoryRows('fines', $linhas->where('kind', 'event')->sortByDesc('ord')->values()),
-                'arquivos' => $this->leituras->mapAttachmentRows('fines', $registro, $linhas->where('kind', 'attachment')->sortByDesc('ord')->values()),
-            ];
-            $comprovantes = $linhas->where('kind', 'proof')->sortByDesc(fn (\stdClass $row): int => Value::integer($row->a))
-                ->map(fn (\stdClass $row): \stdClass => (object) [
-                    'id' => $row->ord, 'numero' => $row->a, 'enviado_em' => $row->b, 'nome_original' => $row->c, 'valor_declarado' => $row->d,
-                ])->values();
-            $conferencias = $linhas->where('kind', 'review')->sortByDesc('ord')
-                ->map(fn (\stdClass $row): \stdClass => (object) [
-                    'resultado' => $row->a, 'motivo' => $row->b, 'conferido_em' => $row->c,
-                ])->values();
-        } else {
-            $detalhes = in_array($codigo, ['trips', 'maintenance'], true)
-                ? app(OperationalReadRepository::class)->details($codigo, $registro)
-                : $this->leituras->details($codigo, $registro);
-            $dados = $detalhes['registro'];
-        }
+        $detalhes = in_array($codigo, ['trips', 'maintenance'], true)
+            ? app(OperationalReadRepository::class)->details($codigo, $registro)
+            : $this->leituras->details($codigo, $registro);
+        $dados = $detalhes['registro'];
         abort_unless($dados instanceof \stdClass, 404);
         $mensagens = collect();
-        if ($codigo === 'tickets') {
-            $consulta = DB::table('chamado_mensagens as m')->join('usuario_perfis as v', 'v.id', '=', 'm.autor_vinculo_id')->join('usuarios as u', 'u.id', '=', 'v.usuario_id')->where('m.chamado_id', $registro);
-            if (! $this->acesso->can('chamados', 'atender', Value::integer($dados->__owner), Value::integer($dados->__unit))) {
-                $consulta->where('m.interna', 0);
-            }
-            $mensagens = $consulta->orderBy('m.id')->limit(100)->get(['u.nome as autor', 'm.mensagem', 'm.interna', 'm.criado_em']);
-        }
         $trajeto = collect();
         $instalacaoAtiva = null;
         $viagensMonitoramento = [];
@@ -217,7 +167,7 @@ class RecordController extends Controller
         $tela = $this->leituras->definition($codigo);
         abort_unless($this->canCreate($codigo, $tela), 403);
 
-        return view('records.form', ['codigo' => $codigo, 'tela' => $tela, 'acao' => 'create', 'titulo' => 'Novo registro · '.$tela['title'], 'registro' => null, 'formAction' => $codigo === 'fines' ? route('fines.store') : null, 'veiculosMulta' => $codigo === 'fines' ? app(FineWorkflow::class)->vehicleOptions() : [], 'permissoes' => collect(), 'perfisDisponiveis' => $codigo === 'users' && $this->acesso->level('usuarios', 'delegar') > 0 ? app(AdminReadRepository::class)->assignableRoles() : [], 'unidadesDisponiveis' => $codigo === 'users' ? DB::table('unidades')->where('ativa', 1)->orderBy('nome')->pluck('nome', 'id')->all() : [], 'rotasDisponiveis' => $codigo === 'technical-routes' ? app(TechnicalRouteCatalog::class)->available() : [], 'veiculosDisponiveis' => in_array($codigo, ['expenses', 'fuel', 'maintenance'], true) ? app(FinanceQueryService::class)->vehicleOptions() : [], 'categoriasChamado' => $codigo === 'tickets' ? DB::table('categorias_chamado')->where('ativa', 1)->pluck('nome', 'id')->all() : [], 'categoriasDespesa' => $codigo === 'expenses' ? DB::table('categorias_despesa')->where('ativa', 1)->where('codigo', '<>', 'abastecimento')->pluck('nome', 'id')->all() : []]);
+        return view('records.form', ['codigo' => $codigo, 'tela' => $tela, 'acao' => 'create', 'titulo' => 'Novo registro · '.$tela['title'], 'registro' => null, 'formAction' => null, 'veiculosMulta' => [], 'permissoes' => collect(), 'perfisDisponiveis' => $codigo === 'users' && $this->acesso->level('usuarios', 'delegar') > 0 ? app(AdminReadRepository::class)->assignableRoles() : [], 'unidadesDisponiveis' => $codigo === 'users' ? DB::table('unidades')->where('ativa', 1)->orderBy('nome')->pluck('nome', 'id')->all() : [], 'rotasDisponiveis' => $codigo === 'technical-routes' ? app(TechnicalRouteCatalog::class)->available() : [], 'veiculosDisponiveis' => in_array($codigo, ['expenses', 'fuel', 'maintenance'], true) ? app(FinanceQueryService::class)->vehicleOptions() : [], 'categoriasChamado' => [], 'categoriasDespesa' => $codigo === 'expenses' ? DB::table('categorias_despesa')->where('ativa', 1)->where('codigo', '<>', 'abastecimento')->pluck('nome', 'id')->all() : []]);
     }
 
     /**
@@ -272,15 +222,6 @@ class RecordController extends Controller
             $dados->versao = FinanceService::maintenanceVersion($financeiro);
         }
 
-        $autuacao = null;
-        if ($codigo === 'fines') {
-            $autuacao = DB::table('multas')->where('id', $registro)->first(['id', 'veiculo_id', 'unidade_id', 'ocorrido_em', 'precisao_ocorrencia', 'fim_dia_ocorrencia_utc', 'versao', 'numero_auto', 'orgao_autuador', 'data_vencimento', 'valor', 'descricao']);
-            abort_unless($autuacao !== null, 404);
-            foreach (['versao', 'numero_auto', 'orgao_autuador', 'data_vencimento', 'valor', 'descricao'] as $campo) {
-                $dados->{$campo} = $autuacao->{$campo};
-            }
-        }
-
         if ($codigo === 'trips') {
             $versoes = DB::table('viagens as v')->join('solicitacao_revisoes as r', 'r.id', '=', 'v.revisao_id')->join('solicitacoes as s', 's.id', '=', 'r.solicitacao_id')->where('v.id', $registro)->first(['v.versao', 's.versao as solicitacao_versao']);
             abort_unless($versoes !== null, 404);
@@ -317,12 +258,10 @@ class RecordController extends Controller
         };
         $formAction = match ($operacaoAdmin) {
             'users.revoke', 'roles.grant', 'roles.revoke' => route($operacaoAdmin, $registro),
-            default => $codigo === 'fines' ? route('fines.perform', ['registro' => $registro, 'acao' => $acao]) : null,
+            default => null,
         };
 
-        $opcoesMulta = $codigo === 'fines' && $acao === 'assign' && $autuacao !== null
-            ? app(FineWorkflow::class)->assignOptions($autuacao)
-            : ['viagens' => [], 'responsaveis' => []];
+        $opcoesMulta = ['viagens' => [], 'responsaveis' => []];
 
         return view('records.form', ['opcoesAdmin' => $opcoesAdmin, 'opcoesRotas' => $opcoesRotas, 'rotaSelecionada' => $rotaSelecionada, 'codigo' => $codigo, 'tela' => $this->leituras->definition($codigo), 'acao' => $acao, 'titulo' => $permitidas[$acao], 'registro' => $dados, 'formAction' => $formAction, 'viagensMulta' => $opcoesMulta['viagens'], 'responsaveisMulta' => $opcoesMulta['responsaveis'], 'permissoes' => $operacaoAdmin === 'roles.duplicate' ? $admin->matrix($registro) : collect(), 'perfisDisponiveis' => $codigo === 'users' && $acao === 'links' ? app(AdminReadRepository::class)->assignableRoles() : [], 'unidadesDisponiveis' => $codigo === 'users' && in_array($acao, ['edit', 'links'], true) ? DB::table('unidades')->where('ativa', 1)->orderBy('nome')->pluck('nome', 'id')->all() : [], 'checklist' => $codigo === 'trips' && in_array($acao, ['departure', 'return'], true) ? DB::table('checklist_itens')->where('ativo', 1)->orderBy('ordem')->get(['id', 'descricao', 'obrigatorio']) : [], 'veiculosDisponiveis' => $veiculosDisponiveis, 'motoristasDisponiveis' => $motoristasDisponiveis, 'categoriasChamado' => [], 'categoriasDespesa' => []]);
     }

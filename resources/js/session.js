@@ -7,6 +7,8 @@ if (panel) {
     const password = form.querySelector('[name=senha]');
     const error = panel.querySelector('[data-session-error]');
     const submit = document.querySelector('[form=fleet-session-continue]');
+    const countdown = panel.querySelector('[data-session-countdown]');
+    let lastCountdown = '';
     let remaining = null,
         anchor = 0,
         syncing = false,
@@ -135,10 +137,14 @@ if (panel) {
     const tick = () => {
         if (remaining === null || ended) return;
         const seconds = Math.max(0, Math.ceil((remaining - (performance.now() - anchor)) / 1000));
-        panel.querySelector('[data-session-countdown]').textContent =
-            `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-        if (seconds <= 60 && seconds > 0) modal.show();
-        if (seconds > 60) modal.hide();
+        const formatted = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+        if (countdown && formatted !== lastCountdown) {
+            countdown.textContent = formatted;
+            lastCountdown = formatted;
+        }
+        const isShown = panel.classList.contains('show');
+        if (seconds <= 60 && seconds > 0 && !isShown) modal.show();
+        if (seconds > 60 && isShown) modal.hide();
         if (seconds > 60 && seconds <= 75 && checkedDeadline !== deadline && document.visibilityState === 'visible') {
             checkedDeadline = deadline;
             sync();
@@ -208,9 +214,11 @@ if (panel) {
             } catch (_) {}
         }
     });
-    panel.querySelector('[data-session-logout]').addEventListener('submit', () => {
-        dispatchEvent(new Event('fleet-session-ended'));
-        announce('ended');
+    document.querySelectorAll('[data-session-logout]').forEach((logoutForm) => {
+        logoutForm.addEventListener('submit', () => {
+            dispatchEvent(new Event('fleet-session-ended'));
+            announce('ended');
+        });
     });
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') sync(false);

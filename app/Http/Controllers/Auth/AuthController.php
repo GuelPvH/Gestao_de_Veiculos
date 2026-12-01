@@ -38,12 +38,18 @@ class AuthController extends Controller
         $identificador = $cpf ?? (is_string($entrada) ? mb_strtolower(trim($entrada)) : '');
         $chave = 'fleet-login:'.hash('sha256', $identificador.'|'.$requisicao->ip());
         $chaveIp = 'fleet-login-ip:'.hash('sha256', (string) $requisicao->ip());
-        if (RateLimiter::tooManyAttempts($chave, 5) || RateLimiter::tooManyAttempts($chaveIp, 15)) {
+        $chaveConta = $identificador !== '' ? 'fleet-login-account:'.hash('sha256', $identificador) : null;
+        if (RateLimiter::tooManyAttempts($chave, 5)
+            || RateLimiter::tooManyAttempts($chaveIp, 15)
+            || ($chaveConta !== null && RateLimiter::tooManyAttempts($chaveConta, 15))) {
             $audit->rateLimited($identificador, $requisicao);
             abort(429);
         }
         RateLimiter::hit($chave, 60);
         RateLimiter::hit($chaveIp, 60);
+        if ($chaveConta !== null) {
+            RateLimiter::hit($chaveConta, 60);
+        }
         /** @var array<string, mixed> $dados */
         $dados = $requisicao->validate(['identificador' => ['required', 'string', 'max:100'], 'senha' => ['required', 'string', 'max:256']]);
         if ($turnstile->isEnabled()) {
@@ -51,7 +57,7 @@ class AuthController extends Controller
             if (! is_string($tokenTurnstile) || trim($tokenTurnstile) === '') {
                 return back()->withErrors(['cf-turnstile-response' => 'Complete a verificação de segurança antes de acessar.'])->onlyInput('identificador');
             }
-            if (! $turnstile->verify($tokenTurnstile, $requisicao->ip())) {
+            if (! $turnstile->verify($tokenTurnstile, $requisicao->ip(), $requisicao->getHost())) {
                 return back()->withErrors(['cf-turnstile-response' => 'Falha na verificação de segurança. Tente novamente.'])->onlyInput('identificador');
             }
         }

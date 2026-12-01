@@ -8,6 +8,8 @@ use App\Services\Authorization\AccessContext;
 use App\Support\Value;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\Hashing\Hasher;
+use Illuminate\Http\Middleware\TrustProxies;
+use Illuminate\Http\Request;
 use Illuminate\Queue\Events\Looping;
 use Illuminate\Queue\Events\QueueBusy;
 use Illuminate\Support\Facades\Auth;
@@ -36,6 +38,20 @@ class AppServiceProvider extends ServiceProvider
 
         if (str_starts_with(Value::string(config('app.url')), 'https://')) {
             URL::forceScheme('https');
+        }
+
+        $proxies = config('fleet.trusted_proxies', []);
+        $proxyList = array_values(array_filter(array_map(static fn (string $item): string => trim($item), $proxies)));
+        if ($proxyList !== []) {
+            TrustProxies::at(in_array('*', $proxyList, true) ? '*' : $proxyList);
+            TrustProxies::withHeaders(
+                Request::HEADER_X_FORWARDED_FOR
+                | Request::HEADER_X_FORWARDED_HOST
+                | Request::HEADER_X_FORWARDED_PORT
+                | Request::HEADER_X_FORWARDED_PROTO,
+            );
+        } else {
+            TrustProxies::flushState();
         }
 
         Event::listen(QueueBusy::class, function (QueueBusy $event): void {

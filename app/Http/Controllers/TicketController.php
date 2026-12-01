@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\TicketActionRequest;
 use App\Http\Requests\TicketOpenRequest;
 use App\Services\Authorization\AccessContext;
+use App\Services\Files\PrivateFileService;
 use App\Services\Read\FleetReadRepository;
 use App\Services\Tickets\TicketService;
 use App\Support\Value;
@@ -147,9 +148,9 @@ class TicketController extends Controller
     public function download(int $registro, int $anexo, TicketService $chamados): StreamedResponse
     {
         $arquivo = $chamados->attachment($registro, $anexo);
-        abort_unless(Storage::disk('local')->exists(Value::string($arquivo->chave_armazenamento)), 404);
+        abort_unless(Storage::disk(PrivateFileService::diskName())->exists(Value::string($arquivo->chave_armazenamento)), 404);
 
-        return Storage::disk('local')->download(Value::string($arquivo->chave_armazenamento), Value::nullableString($arquivo->nome_original), ['Content-Type' => 'application/octet-stream']);
+        return Storage::disk(PrivateFileService::diskName())->download(Value::string($arquivo->chave_armazenamento), Value::nullableString($arquivo->nome_original), ['Content-Type' => 'application/octet-stream']);
     }
 
     private function conflict(int $registro): RedirectResponse

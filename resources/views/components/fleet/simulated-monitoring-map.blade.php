@@ -1,6 +1,6 @@
 @props (['compact' => false])
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-    <div><span class="small ms-2">12 viaturas em circulação</span></div>
+    <div><span class="small ms-2">12 viaturas simuladas em circulação</span></div>
     @unless ($compact)
         <div class="d-flex gap-2">
             <button id="monitoring-center" class="btn btn-outline-secondary btn-sm" type="button">
@@ -15,7 +15,7 @@
     role="region"
     aria-label="Mapa de Porto Velho com viaturas simuladas em movimento"
 ></div>
-<p class="small text-body-secondary mt-3 mb-0" id="monitoring-status" role="status">Carregando mapa…</p>
+<p class="small text-body-secondary mt-3 mb-0" id="monitoring-status">Carregando mapa…</p>
 <noscript>Ative o JavaScript para acompanhar as viaturas simuladas.</noscript>
 <style>
     #simulated-monitoring-map {
@@ -133,6 +133,7 @@
                 car.marker.setLatLng([a[0] + (b[0] - a[0]) * fraction, a[1] + (b[1] - a[1]) * fraction]);
             }
             cars.forEach(position);
+            const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
             let last = performance.now(),
                 lastFrame = last,
                 lastStatus = 0,
@@ -156,9 +157,19 @@
                 }
                 frame = requestAnimationFrame(animate);
             }
-            frame = requestAnimationFrame(animate);
+            if (reducedMotion) {
+                status.textContent = 'Posições simuladas (animação reduzida conforme preferência do dispositivo).';
+            } else {
+                frame = requestAnimationFrame(animate);
+            }
             document.getElementById('monitoring-center')?.addEventListener('click', () => map.setView(center, 14));
-            addEventListener('pagehide', () => cancelAnimationFrame(frame), { once: true });
+            addEventListener(
+                'pagehide',
+                () => {
+                    if (frame !== undefined) cancelAnimationFrame(frame);
+                },
+                { once: true },
+            );
         } catch (error) {
             status.textContent = 'Não foi possível carregar o mapa. Confira sua conexão e atualize a página.';
         }

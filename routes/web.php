@@ -41,10 +41,10 @@ Route::middleware('guest')->group(function (): void {
     Route::post('/redefinir-senha', [PasswordController::class, 'consume'])->name('recovery.consume');
 });
 Route::middleware('auth')->group(function (): void {
-    Route::post('/convite/reenviar', [IdentityController::class, 'resend'])->name('identity.resend')->block();
     Route::post('/sair', [AuthController::class, 'logout'])->name('logout');
     Route::get('/acesso-restrito', [AuthController::class, 'restricted'])->name('access.restricted');
     Route::middleware('fleet.session')->group(function (): void {
+        Route::post('/convite/reenviar', [IdentityController::class, 'resend'])->name('identity.resend')->block();
         Route::post('/conta/email', [IdentityController::class, 'changeEmail'])->name('identity.changeEmail')->block();
         Route::get('/sessao/status', [SessionController::class, 'status'])->name('session.status');
         Route::post('/sessao/reautenticar', [SessionController::class, 'reauthenticate'])->name('session.reauthenticate')->block();

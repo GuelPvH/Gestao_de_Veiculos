@@ -35,6 +35,6 @@
                 </tbody>
             </table>
         </div>
-        {{ $records->links() }}
+        <x-navigation.pagination :paginacao="$records" />
     </x-ui.panel>
 </x-layouts.authenticated>

@@ -46,24 +46,9 @@
 <body>
     <a href="#main-content" class="skip-link">Pular para o conteúdo</a>
     {{ $slot }}
-    @auth
-        @if (request()->attributes->has("fleet.session"))
-            <x-auth.session-modal />
-            <script type="speculationrules">
-                {
-                    "prefetch": [
-                        {
-                            "source": "document",
-                            "where": {
-                                "selector_matches": ".fleet-sidebar nav a[href]"
-                            },
-                            "eagerness": "conservative"
-                        }
-                    ]
-                }
-            </script>
-        @endif
-    @endauth
+    @if (request()->attributes->has('fleet.session') && auth()->check())
+        <x-auth.session-modal />
+    @endif
     <x-ui.modal id="discard-changes" titulo="Descartar alterações?">
         <p>Você tem alterações ainda não concluídas. Ao sair, elas serão descartadas.</p>
         <div class="d-flex flex-wrap gap-2 justify-content-end">

@@ -22,6 +22,7 @@ RUN cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" \
     && sed -ri 's/^Listen 80$/Listen ${PORT}/' /etc/apache2/ports.conf
 
 COPY docker/php/10-opcache.ini /usr/local/etc/php/conf.d/10-opcache.ini
+COPY docker/php/20-uploads.ini /usr/local/etc/php/conf.d/20-uploads.ini
 COPY docker/apache/000-default.conf /etc/apache2/sites-available/000-default.conf
 COPY docker/apache/mpm_prefork.conf /etc/apache2/mods-available/mpm_prefork.conf
 
@@ -97,8 +98,7 @@ RUN install -d -m 775 -o www-data -g www-data \
         storage/app/private storage/app/public storage/framework/cache/data \
         storage/framework/sessions storage/framework/testing storage/framework/views \
         storage/logs bootstrap/cache \
-    && chown -R www-data:www-data storage bootstrap/cache \
-    && install -d -m 777 /var/www/html/dev-hot
+    && chown -R www-data:www-data storage bootstrap/cache
 
 USER www-data
 
@@ -109,10 +109,14 @@ CMD ["apache2-foreground"]
 
 # Local development image includes require-dev packages such as Laravel Debugbar.
 FROM runtime-base AS runtime-development
+USER root
+RUN install -d -m 777 /var/www/html/dev-hot
+USER www-data
 COPY --from=vendor-development --chown=www-data:www-data /var/www/html/vendor ./vendor
 
 # O build sem --target continua produzindo a imagem de produção.
 FROM runtime-base AS runtime
 RUN php artisan package:discover --no-ansi \
     && php artisan route:cache --no-ansi \
-    && php artisan view:cache --no-ansi
+    && php artisan view:cache --no-ansi \
+    && php artisan event:cache --no-ansi

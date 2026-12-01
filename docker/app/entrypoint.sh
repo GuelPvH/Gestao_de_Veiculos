@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-if [ "${APP_ENV:-}" = "production" ]; then
+if [ "${APP_ENV:-production}" = "production" ]; then
     php artisan config:cache --no-ansi
 fi
 skip_schema="${FLEET_SKIP_BOOT_SCHEMA_CHECK:-}"

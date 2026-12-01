@@ -38,13 +38,20 @@ class RequestAccessReader
         $routes = $this->routesQuery($request)->leftJoin('rota_permissoes as rp', 'rp.rota_id', '=', 'rs.id')
             ->selectRaw("'route' AS kind, rp.modulo_codigo, rp.acao_codigo, NULL AS nivel_alcance, NULL AS delegavel")
             ->addSelect('rs.caminho', 'rs.metodo_http', 'rs.protegida', 'rs.ativa', 'rs.visivel_menu', 'rs.ordem');
-        $menu = DB::table('rotas_sistema')->where('metodo_http', 'GET')->where('implementada', 1)
-            ->selectRaw("'menu' AS kind, NULL AS modulo_codigo, NULL AS acao_codigo, NULL AS nivel_alcance, NULL AS delegavel")
-            ->addSelect('caminho', 'metodo_http', 'protegida', 'ativa', 'visivel_menu', 'ordem');
-        $rows = $permissions->unionAll($routes)->unionAll($menu)->get();
+        $precisaMenu = ($request->isMethod('GET') || $request->isMethod('HEAD'))
+            && ! $request->expectsJson()
+            && ! $request->routeIs('configuration.logo', '*.download', 'drivers.cnh', '*.receipt', 'reports.download');
+        $consulta = $permissions->unionAll($routes);
+        if ($precisaMenu) {
+            $menu = DB::table('rotas_sistema')->where('metodo_http', 'GET')->where('implementada', 1)
+                ->selectRaw("'menu' AS kind, NULL AS modulo_codigo, NULL AS acao_codigo, NULL AS nivel_alcance, NULL AS delegavel")
+                ->addSelect('caminho', 'metodo_http', 'protegida', 'ativa', 'visivel_menu', 'ordem');
+            $consulta = $consulta->unionAll($menu);
+        }
+        $rows = $consulta->get();
         $access->load($link, $rows->where('kind', 'permission')->values());
         $request->attributes->set('fleet.enabled_routes', $rows->where('kind', 'route')->values());
-        $request->attributes->set('fleet.menu_routes', $rows->where('kind', 'menu')->keyBy('caminho'));
+        $request->attributes->set('fleet.menu_routes', $precisaMenu ? $rows->where('kind', 'menu')->keyBy('caminho') : collect());
     }
 
     public function routeEnabled(Request $request): bool

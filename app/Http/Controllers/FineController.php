@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\FineActionRequest;
 use App\Services\Authorization\AccessContext;
+use App\Services\Files\PrivateFileService;
 use App\Services\Fines\FineWorkflow;
 use App\Services\Read\FleetReadRepository;
 use App\Services\Read\OperationCatalog;
@@ -151,9 +152,16 @@ class FineController extends Controller
         abort_unless(isset($permitidas[$acao]), 403);
         $autuacao = DB::table('multas')->where('id', $registro)->first(['id', 'veiculo_id', 'unidade_id', 'ocorrido_em', 'precisao_ocorrencia', 'fim_dia_ocorrencia_utc', 'versao', 'numero_auto', 'orgao_autuador', 'data_vencimento', 'valor', 'descricao']);
         abort_unless($autuacao !== null, 404);
-        foreach (['versao', 'numero_auto', 'orgao_autuador', 'data_vencimento', 'valor', 'descricao'] as $campo) {
+        $podeVerValor = $this->acesso->can(
+            'multas',
+            'ver_valores',
+            $dados->__owner !== null ? Value::integer($dados->__owner) : null,
+            $dados->__unit !== null ? Value::integer($dados->__unit) : null,
+        );
+        foreach (['versao', 'numero_auto', 'orgao_autuador', 'data_vencimento', 'descricao'] as $campo) {
             $dados->{$campo} = $autuacao->{$campo};
         }
+        $dados->valor = $podeVerValor ? $autuacao->valor : null;
         $opcoesMulta = $acao === 'assign'
             ? $multas->assignOptions($autuacao)
             : ['viagens' => [], 'responsaveis' => []];
@@ -221,8 +229,8 @@ class FineController extends Controller
     public function download(int $registro, int $comprovante, FineWorkflow $multas): StreamedResponse
     {
         $arquivo = $multas->receipt($registro, $comprovante);
-        abort_unless(Storage::disk('local')->exists(Value::string($arquivo->chave_armazenamento)), 404);
+        abort_unless(Storage::disk(PrivateFileService::diskName())->exists(Value::string($arquivo->chave_armazenamento)), 404);
 
-        return Storage::disk('local')->download(Value::string($arquivo->chave_armazenamento), Value::nullableString($arquivo->nome_original), ['Content-Type' => 'application/octet-stream']);
+        return Storage::disk(PrivateFileService::diskName())->download(Value::string($arquivo->chave_armazenamento), Value::nullableString($arquivo->nome_original), ['Content-Type' => 'application/octet-stream']);
     }
 }

@@ -18,14 +18,18 @@ CREATE INDEX IF NOT EXISTS ix_chamado_unidade_situacao_id
 -- Agregados financeiros por veículo e situação.
 CREATE INDEX IF NOT EXISTS ix_despesa_veiculo_situacao_valor
   ON despesas (veiculo_id, situacao, valor);
+CREATE INDEX IF NOT EXISTS ix_despesa_veiculo_situacao_data_valor
+  ON despesas (veiculo_id, situacao, data_despesa, valor);
 CREATE INDEX IF NOT EXISTS ix_multa_veiculo_situacao_valor
   ON multas (veiculo_id, situacao, valor);
 
--- Listagem da auditoria por ator e leitura das rotas implementadas no menu.
+-- Listagem da auditoria por ator, notificações por destinatário e rotas implementadas no menu.
 CREATE INDEX IF NOT EXISTS ix_auditoria_ator_id
   ON auditoria (ator_usuario_id, id);
+CREATE INDEX IF NOT EXISTS ix_nd_usuario_oculta_evento
+  ON notificacao_destinatarios (usuario_id, oculta_em, evento_id);
 CREATE INDEX IF NOT EXISTS ix_rota_metodo_implementada
   ON rotas_sistema (metodo_http, implementada);
 
 ANALYZE TABLE reservas, posicoes_rastreamento, posicoes_manuais, solicitacoes,
-  chamados, despesas, multas, auditoria, rotas_sistema;
+  chamados, despesas, multas, auditoria, notificacao_destinatarios, rotas_sistema;

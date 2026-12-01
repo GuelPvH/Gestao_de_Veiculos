@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\Drivers\DriverWorkflow;
+use App\Services\Files\PrivateFileService;
 use App\Services\Read\FleetReadRepository;
 use App\Support\Value;
 use Illuminate\Database\QueryException;
@@ -124,8 +125,8 @@ class DriverController extends Controller
     public function downloadCnh(int $registro): StreamedResponse
     {
         $arquivo = $this->fluxo->cnhFile($registro);
-        abort_unless(Storage::disk('local')->exists(Value::string($arquivo->chave_armazenamento)), 404);
+        abort_unless(Storage::disk(PrivateFileService::diskName())->exists(Value::string($arquivo->chave_armazenamento)), 404);
 
-        return Storage::disk('local')->download(Value::string($arquivo->chave_armazenamento), Value::nullableString($arquivo->nome_original), ['Content-Type' => 'application/octet-stream']);
+        return Storage::disk(PrivateFileService::diskName())->download(Value::string($arquivo->chave_armazenamento), Value::nullableString($arquivo->nome_original), ['Content-Type' => 'application/octet-stream']);
     }
 }

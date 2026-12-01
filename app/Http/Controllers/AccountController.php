@@ -21,7 +21,7 @@ class AccountController extends Controller
         $usuarioId = Value::integer($usuario->getAuthIdentifier());
         $unidadeId = Value::integer($acesso->requireLink()->unidade_id);
         abort_unless($acesso->can('conta', 'consultar', $usuarioId, $unidadeId), 403);
-        $sessoes = DB::table('sessoes')->where('usuario_id', $usuarioId)->orderByDesc('id')->limit(20)->get(['id', 'criado_em', 'ultima_atividade_em', 'expira_em', 'encerrada_em', 'motivo_encerramento']);
+        $sessoes = DB::table('sessoes')->where('usuario_id', $usuarioId)->orderByDesc('id')->limit(20)->get(['id', 'criado_em', 'ultima_atividade_em', 'expira_em', 'reautenticar_ate', 'encerrada_em', 'motivo_encerramento']);
         $apresentacao = $requisicao->attributes->get('fleet.presentation');
         $preferencias = is_array($apresentacao) && ($apresentacao['preferences'] ?? null) instanceof \stdClass
             ? $apresentacao['preferences']
