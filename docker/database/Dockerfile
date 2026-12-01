@@ -1,4 +1,4 @@
-FROM mysql:8.4
+FROM mysql:26.7
 # Container interno apenas para manutenção CLI (db-tools), sem serviço exposto.
 # hadolint ignore=DL3002
 USER root
