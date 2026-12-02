@@ -385,9 +385,32 @@ jobs:
         env:
           CACHE_HIT: ${{ steps.playwright-cache.outputs.cache-hit }}
         run: |
-          npx playwright install-deps chromium
           if [[ "$CACHE_HIT" != "true" ]]; then
-            npx playwright install chromium
+            for attempt in 1 2 3; do
+              if npx playwright install chromium; then
+                break
+              fi
+              if [[ "$attempt" -eq 3 ]]; then
+                exit 1
+              fi
+              sleep $((attempt * 5))
+            done
+          fi
+
+          # Avoid unnecessary Ubuntu APT downloads (e.g. optional CJK fonts) when the runner
+          # already provides every shared library required to launch Chromium.
+          if ! node --input-type=module -e "import { chromium } from '@playwright/test'; const b = await chromium.launch({ args: ['--no-sandbox'] }); await b.close();"; then
+            printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' \
+              | sudo tee /etc/apt/apt.conf.d/99ci-retries >/dev/null
+            for attempt in 1 2 3; do
+              if npx playwright install-deps chromium; then
+                break
+              fi
+              if [[ "$attempt" -eq 3 ]]; then
+                exit 1
+              fi
+              sleep $((attempt * 10))
+            done
           fi
 
       - name: Run browser session harness
@@ -438,8 +461,18 @@ jobs:
         run: |
           composer install --no-scripts --no-plugins --prefer-dist --no-progress --no-interaction
           php artisan package:discover
-          sudo apt-get update -qq
-          sudo apt-get install -y default-mysql-client
+          if ! command -v mysql >/dev/null 2>&1 || ! command -v mysqldump >/dev/null 2>&1; then
+            for attempt in 1 2 3; do
+              if sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update -qq \
+                && sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y --no-install-recommends default-mysql-client; then
+                break
+              fi
+              if [[ "$attempt" -eq 3 ]]; then
+                exit 1
+              fi
+              sleep $((attempt * 10))
+            done
+          fi
 
       - name: Check destructive maintenance guards
         run: python3 -m unittest discover -s tests/database -v
