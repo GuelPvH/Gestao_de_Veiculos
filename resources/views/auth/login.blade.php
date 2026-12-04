@@ -9,11 +9,17 @@
     @endif
     <main class="auth-page" id="main-content" tabindex="-1">
         <section class="auth-hero" aria-label="Gestão da frota">
-            <x-ui.logo variante="horizontal" superficie="azul" :entrada="true" />
+            <img
+                class="auth-login-photo"
+                src="{{ asset('images/login/frota.png') }}"
+                style="height: 100%; width: 100%"
+            />
+            <x-ui.logo variante="horizontal" superficie="azul" :entrada="true" style="height: 100px; width: 500px" />
             <div class="auth-hero-message">
-                <p class="small text-uppercase">Gestão de frota</p>
-                <div class="auth-hero-headline">Cada viagem.<br />Tudo sob controle.</div>
-                <p>Solicitações, veículos e pessoas conectados em uma operação mais organizada.</p>
+                <div class="auth-hero-headline">Cada viagem. Tudo sob controle.</div>
+                <p class="auth-hero-subtext" style="
+                        font-size: clamp(1rem, 1vw, 2.25rem);
+                    ">Solicitações, veículos e pessoas conectados em uma operação mais organizada.</p>
             </div>
         </section>
         <section class="auth-right">

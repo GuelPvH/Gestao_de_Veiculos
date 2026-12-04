@@ -505,49 +505,67 @@ h2 {
 }
 .auth-page {
     display: grid;
-    grid-template-columns: 47% 53%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     min-height: 100dvh;
 }
 .auth-hero {
-    background: #142f53;
-    color: #fff;
-    padding: 64px;
+    position: relative;
+    isolation: isolate;
     display: flex;
     flex-direction: column;
-    gap: 24px;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 32px;
+    padding-top: 32px;
+    background: #a0b3c4;
 }
-[data-bs-theme='dark'] .auth-hero {
-    background: var(--cor-fundo);
-    color: var(--cor-texto);
-    border-right: 1px solid var(--cor-borda);
+.auth-login-photo {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: fill;
 }
 .auth-hero .fleet-logo {
-    width: min(100%, 420px);
-    max-width: 100%;
+    width: min(100%, 255px);
     height: auto;
-    padding: 0;
 }
-.auth-hero .fleet-logo--custom {
-    padding: 12px 20px;
+.auth-hero .fleet-logo,
+.auth-hero .fleet-logo .logo-visible {
+    padding: 0;
+    background: transparent;
+}
+
+.auth-hero-subtext {
+    margin-left: 50px;
+    margin-bottom: 100px;
+    color: #ffffff;
+}
+
+.auth-hero-message::before {
+    content: '';
+    padding-top: 0px;
+    padding-left: 20px;
+    padding-bottom: 50%;
+    background: linear-gradient(360deg, #000000 0%, #0000008f 70%, #00000000 100%);
+    width: 100%;
+    opacity: 70%;
+    position: absolute;
+    z-index: -1;
+}
+
+.auth-hero-headline {
+    padding-top: 100px;
+    margin-left: 50px;
+    margin-bottom: 30px;
+    font-size: clamp(1.75rem, 3vw, 2.25rem);
+    line-height: 1.4;
+    font-weight: 700;
+    color: #ffffff;
 }
 .auth-wrapper .fleet-logo {
     width: min(100%, 340px);
-}
-.auth-hero-message {
-    margin: auto 0;
-    max-width: 460px;
-}
-.auth-hero-message .auth-hero-headline {
-    font-size: 2.25rem;
-    line-height: 1.4;
-    font-weight: 700;
-    margin: 30px 0;
-}
-.auth-hero-message p {
-    color: #e3ebf6;
-}
-[data-bs-theme='dark'] .auth-hero-message p {
-    color: var(--cor-suave);
 }
 .auth-right {
     padding: 64px;
@@ -769,12 +787,8 @@ h2 {
     .app-header {
         padding: 12px 24px;
     }
-    .auth-hero,
     .auth-right {
         padding: 40px;
-    }
-    .auth-hero-message .auth-hero-headline {
-        font-size: 2rem;
     }
 }
 @media (max-width: 767px) {
@@ -798,29 +812,8 @@ h2 {
         grid-template-columns: 1fr;
     }
     .auth-hero {
+        gap: 24px;
         padding: 24px;
-    }
-    [data-bs-theme='dark'] .auth-hero {
-        border-right: 0;
-        border-bottom: 1px solid var(--cor-borda);
-    }
-    .auth-hero .fleet-logo {
-        height: auto;
-        width: min(100%, 280px);
-        padding: 0;
-    }
-    .auth-hero .fleet-logo--custom {
-        padding: 8px 12px;
-    }
-    .auth-hero-message {
-        margin: 12px 0 0;
-    }
-    .auth-hero-message .auth-hero-headline {
-        font-size: 2rem;
-        margin: 16px 0;
-    }
-    .auth-hero-message p {
-        display: none;
     }
     .auth-right {
         padding: 32px 24px;
