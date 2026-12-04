@@ -11,21 +11,13 @@
 </div>
 <div
     id="simulated-monitoring-map"
-    class="reservation-map-frame {{ $compact ? 'monitoring-map-compact' : '' }}"
+    {{ $attributes->class(['reservation-map-frame', 'monitoring-map-compact' => $compact]) }}
     role="region"
     aria-label="Mapa de Porto Velho com viaturas simuladas em movimento"
 ></div>
 <p class="small text-body-secondary mt-3 mb-0" id="monitoring-status">Carregando mapa…</p>
 <noscript>Ative o JavaScript para acompanhar as viaturas simuladas.</noscript>
 <style>
-    #simulated-monitoring-map {
-        height: min(68vh, 680px);
-        min-height: 360px;
-    }
-    #simulated-monitoring-map.monitoring-map-compact {
-        height: 236px;
-        min-height: 236px;
-    }
     .simulated-car-icon {
         background: none;
         border: 0;

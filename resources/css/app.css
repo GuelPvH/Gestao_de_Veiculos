@@ -1177,6 +1177,22 @@ input[type='file']::file-selector-button {
         height: 340px;
     }
 }
+.reservation-map-frame:where(#simulated-monitoring-map) {
+    height: min(68vh, 680px);
+    min-height: 360px;
+}
+.reservation-map-frame.monitoring-map-compact {
+    height: 236px;
+    min-height: 236px;
+}
+.reservation-map-frame.monitoring-map-expanded {
+    height: clamp(500px, 70vh, 680px);
+}
+@media (max-width: 575px) {
+    .reservation-map-frame.monitoring-map-expanded {
+        height: clamp(360px, 55vh, 460px);
+    }
+}
 .vehicle-calendar-reservation:focus-visible {
     outline: 3px solid var(--cor-foco);
     outline-offset: 2px;
