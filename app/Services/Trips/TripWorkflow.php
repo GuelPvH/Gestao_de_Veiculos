@@ -195,6 +195,10 @@ class TripWorkflow
     private function procedureConflict(PDOException $erro): never
     {
         if (($erro->errorInfo[0] ?? (string) $erro->getCode()) === '45000') {
+            if (($erro->errorInfo[2] ?? null) === 'Reserva encerrada: revise o período antes de registrar a saída.') {
+                throw ValidationException::withMessages(['data_registro' => 'A saída deve ocorrer antes do fim da reserva ativa. Confira o horário informado ou solicite a revisão da reserva.']);
+            }
+
             throw ValidationException::withMessages(['operacao' => 'A viagem, reserva ou permissão mudou. Atualize a página e confira os dados.']);
         }
 

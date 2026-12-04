@@ -17,7 +17,7 @@
         <x-ui.panel titulo="Últimas posições registradas">
             <div
                 id="fleet-real-monitoring-map"
-                class="reservation-map-frame"
+                class="reservation-map-frame monitoring-map-expanded"
                 role="region"
                 aria-label="Mapa com últimas posições registradas dos veículos"
                 data-marcadores="{{ json_encode($marcadores) }}"
@@ -98,7 +98,7 @@
     @if (empty($marcadores))
         <x-ui.panel titulo="Mapa demonstrativo (sem posições reais registradas)">
             <p class="small text-body-secondary">Nenhuma coordenada real foi recebida para os veículos listados acima. Cadastre e instale um rastreador ou abra um veículo na tabela para registrar posições.</p>
-            <x-fleet.simulated-monitoring-map :compact="true" />
+            <x-fleet.simulated-monitoring-map :compact="true" class="monitoring-map-expanded" />
         </x-ui.panel>
     @endif
 </x-layouts.authenticated>

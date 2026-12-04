@@ -24,6 +24,8 @@ class SessionStatusReadTest extends TestCase
 
     public function test_active_status_uses_one_fresh_read_without_transaction_or_activity_write(): void
     {
+        $previousUrl = url('/viagens/2/departure');
+        $this->withSession(['_previous' => ['url' => $previousUrl]]);
         $activity = DB::table('sessoes')->value('ultima_atividade_em');
         $queries = [];
         $transactions = 0;
@@ -33,7 +35,10 @@ class SessionStatusReadTest extends TestCase
         $this->app['events']->listen(TransactionBeginning::class, function () use (&$transactions): void {
             $transactions++;
         });
-        $this->getJson('/sessao/status')->assertOk()->assertJsonPath('state', 'ACTIVE');
+        $this->getJson('/sessao/status', ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()
+            ->assertJsonPath('state', 'ACTIVE')
+            ->assertSessionHas('_previous.url', $previousUrl);
         $this->assertCount(1, $queries);
         $this->assertSame(0, $transactions);
         $this->assertStringContainsString('sessoes', $queries[0]);
