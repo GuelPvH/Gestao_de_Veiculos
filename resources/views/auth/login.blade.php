@@ -14,9 +14,9 @@
                 src="{{ asset('images/login/frota.png') }}"
                 style="height: 100%; width: 100%"
             />
-            <x-ui.logo variante="horizontal" superficie="azul" :entrada="true" style="height: 100px; width: 500px" />
+            <x-ui.logo variante="horizontal" superficie="azul" :entrada="true" />
             <div class="auth-hero-message">
-                <div class="auth-hero-headline">Cada viagem. Tudo sob controle.</div>
+                <div class="auth-hero-headline">Cada viagem.<br class="d-md-none" /> Tudo sob controle.</div>
                 <p class="auth-hero-subtext" style="
                         font-size: clamp(1rem, 1vw, 2.25rem);
                     ">Solicitações, veículos e pessoas conectados em uma operação mais organizada.</p>

@@ -528,8 +528,8 @@ h2 {
     object-fit: fill;
 }
 .auth-hero .fleet-logo {
-    width: min(100%, 255px);
-    height: auto;
+    width: 500px;
+    height: 100px;
 }
 .auth-hero .fleet-logo,
 .auth-hero .fleet-logo .logo-visible {
@@ -545,11 +545,9 @@ h2 {
 
 .auth-hero-message::before {
     content: '';
-    padding-top: 0px;
-    padding-left: 20px;
-    padding-bottom: 50%;
-    background: linear-gradient(360deg, #000000 0%, #0000008f 70%, #00000000 100%);
-    width: 100%;
+    inset: auto 0 0;
+    height: 30%;
+    background: linear-gradient(360deg, #000000 0%, #00000075 70%, #00000000 100%);
     opacity: 70%;
     position: absolute;
     z-index: -1;
@@ -812,8 +810,32 @@ h2 {
         grid-template-columns: 1fr;
     }
     .auth-hero {
-        gap: 24px;
+        min-height: 290px;
+        justify-content: flex-start;
+        gap: 0;
         padding: 24px;
+        background: #142f53;
+    }
+    [data-bs-theme='dark'] .auth-hero {
+        background: var(--cor-fundo);
+        border-bottom: 1px solid var(--cor-borda);
+    }
+    .auth-login-photo,
+    .auth-hero-subtext,
+    .auth-hero-message::before {
+        display: none;
+    }
+    .auth-hero .fleet-logo {
+        width: min(100%, 280px);
+        height: auto;
+    }
+    .auth-hero-message {
+        margin-top: 52px;
+    }
+    .auth-hero-headline {
+        margin: 0;
+        padding: 0;
+        font-size: 2rem;
     }
     .auth-right {
         padding: 32px 24px;
