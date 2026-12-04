@@ -6,6 +6,7 @@ use App\Services\Auth\ProcedureRunner;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Mockery;
+use PDOException;
 use Tests\Support\ReadFixture;
 use Tests\Support\TripFixture;
 use Tests\TestCase;
@@ -53,6 +54,37 @@ class TripWorkflowTest extends TestCase
         $this->post(route('trips.perform', ['registro' => 3, 'acao' => 'cancel']), [
             'versao' => 1, 'solicitacao_versao' => 1, 'justificativa' => 'Plano alterado',
         ])->assertForbidden();
+    }
+
+    public function test_departure_validation_returns_to_form_when_previous_url_is_session_status(): void
+    {
+        $params = ['registro' => 1, 'acao' => 'departure'];
+
+        $this->withSession(['_previous' => ['url' => route('session.status')]])
+            ->post(route('trips.perform', $params), ['versao' => 1])
+            ->assertRedirect(route('trips.operation', $params))
+            ->assertSessionHasErrors(['data_registro', 'quilometragem']);
+    }
+
+    public function test_departure_with_expired_reservation_explains_error_and_preserves_input(): void
+    {
+        $erro = new PDOException;
+        $erro->errorInfo = ['45000', 1644, 'Reserva encerrada: revise o período antes de registrar a saída.'];
+        $procedimentos = Mockery::mock(ProcedureRunner::class);
+        $procedimentos->shouldReceive('call')->once()->with('sp_registrar_saida', Mockery::type('array'))->andThrow($erro);
+        app()->instance(ProcedureRunner::class, $procedimentos);
+
+        $params = ['registro' => 1, 'acao' => 'departure'];
+        $saida = CarbonImmutable::now(config('fleet.timezone'))->subHour()->format('Y-m-d\TH:i');
+        $this->withSession(['_previous' => ['url' => route('session.status')]])
+            ->post(route('trips.perform', $params), [
+                'versao' => 1, 'data_registro' => $saida, 'quilometragem' => '25000.0',
+                'item_1' => 'ok', 'item_2' => 'ok', 'item_3' => 'ok',
+            ])
+            ->assertRedirect(route('trips.operation', $params))
+            ->assertSessionHasErrors(['data_registro' => 'A saída deve ocorrer antes do fim da reserva ativa. Confira o horário informado ou solicite a revisão da reserva.'])
+            ->assertSessionHasInput('data_registro', $saida)
+            ->assertSessionHasInput('item_1', 'ok');
     }
 
     public function test_occurrence_persists_with_audit_and_rejects_repeat_version(): void

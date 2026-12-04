@@ -12,6 +12,11 @@ class TripActionRequest extends FormRequest
         return in_array($this->route('acao'), ['departure', 'return', 'occurrence', 'cancel'], true);
     }
 
+    public function getRedirectUrl(): string
+    {
+        return route('trips.operation', ['registro' => $this->route('registro'), 'acao' => $this->route('acao')]);
+    }
+
     /**
      * @return array<string, list<string|\Stringable|\Closure>>
      */
