@@ -102,7 +102,7 @@ if (panel) {
                 const generation = statusGeneration;
                 const started = performance.now();
                 const response = await fetch(panel.dataset.sessionStatus, {
-                    headers: { Accept: 'application/json' },
+                    headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
                     cache: 'no-store',
                     signal: AbortSignal.timeout(8000),
                 });
