@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM php:8.5-apache-bookworm AS php-base
+FROM php:8.6-apache-bookworm AS php-base
 
 ENV PORT=8080
 
